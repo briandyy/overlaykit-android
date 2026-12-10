@@ -4,6 +4,10 @@ On GitHub, the same checks can be started by hand from the Actions tab (workflow
 "Build and test", button "Run workflow"). It never runs automatically. Test reports, the rendered
 screenshots and the APKs are kept as downloads for 7 days.
 
+Releases work the same way: Actions tab, workflow "Release", enter a version such as `0.1.0`. It
+runs the tests, builds the demo APK, creates the tag `v0.1.0` and publishes a release with the APK
+and the text from `.github/RELEASE_NOTES.md`. Edit that file before each release.
+
 ```bash
 ./gradlew :overlaykit:testDebugUnitTest :sample:testDebugUnitTest
 ./gradlew lintDebug

@@ -42,6 +42,9 @@ it has run on one phone. Read this list before depending on it.
 
 ## Try the demo
 
+Download `OverlayKit-Demo-*.apk` from
+[Releases](https://github.com/briandyy/overlaykit-android/releases), or build it yourself:
+
 ```bash
 git clone https://github.com/briandyy/overlaykit-android.git
 cd overlaykit-android

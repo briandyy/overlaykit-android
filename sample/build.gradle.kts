@@ -11,7 +11,7 @@ android {
         minSdk = 21    // Android 5.0
         targetSdk = 37 // Android 17
         versionCode = 1
-        versionName = "0.1.0-p0"
+        versionName = "0.1.0"
     }
 
     buildTypes {
