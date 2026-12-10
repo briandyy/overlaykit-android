@@ -1,6 +1,8 @@
 package dev.overlaykit.sample
 
 import android.app.Activity
+import android.os.Build
+import java.util.concurrent.Executors
 import dev.overlaykit.OverlayHostService
 import dev.overlaykit.OverlayPreferences
 import dev.overlaykit.OverlaySdk
@@ -182,4 +184,66 @@ private open class SettingsAdapter(private val settings: MySettings) : EngineAda
                 error = "Renderer refused the value", retryable = true)
         )
     }
+}
+
+// docs/native-integration.md
+private object NativeEngine {
+    external fun init(): Boolean
+    external fun setTimingHook(enabled: Boolean): Boolean
+    external fun setGammaOverride(value: Float): Float
+    external fun setDebugPatch(enabled: Boolean): Boolean
+    external fun lastError(): String?
+}
+
+private class NativeAdapter : EngineAdapter {
+    override val displayName = "Native engine"
+    override val isSimulated = false
+    private val worker = Executors.newSingleThreadExecutor()
+    private var listener: EngineListener? = null
+    private var ready = false
+
+    override fun connect(listener: EngineListener) {
+        this.listener = listener
+        worker.execute {
+            ready = NativeEngine.init()
+            listener.onConnectionChanged(ready)
+        }
+    }
+
+    override fun disconnect() { listener = null }
+
+    override fun capabilities(): Map<String, Capability> {
+        if (!ready) return emptyMap()
+        val abiOk = Build.SUPPORTED_ABIS.any { it == "arm64-v8a" || it == "armeabi-v7a" }
+        val cap = if (abiOk) Capability(Availability.AVAILABLE)
+                  else Capability(Availability.UNSUPPORTED, "Needs an ARM device")
+        return mapOf("timing" to cap, "gamma" to cap, "debug_patch" to cap)
+    }
+
+    override fun requestSnapshot() {}
+
+    override fun submit(request: ChangeRequest) = worker.execute {
+        val applied: Any? = when (request.featureId) {
+            "timing" -> NativeEngine.setTimingHook(request.value as Boolean)
+            "gamma" -> NativeEngine.setGammaOverride((request.value as Double).toFloat()).toDouble()
+            "debug_patch" -> NativeEngine.setDebugPatch(request.value as Boolean)
+            else -> null
+        }
+        val error = NativeEngine.lastError()
+        listener?.onResponse(
+            if (applied != null && error == null)
+                ChangeResponse(request.requestId, request.featureId, OpOutcome.COMPLETED, confirmedValue = applied)
+            else
+                ChangeResponse(request.requestId, request.featureId, OpOutcome.FAILED,
+                    error = error ?: "Unknown feature", retryable = false)
+        )
+    }
+}
+
+private fun nativePanel(sdk: OverlaySdk) {
+    val main = sdk.window("main", "Controls")
+    val native = main.tab("native", "Native").section("engine", "Engine")
+    native.toggle("timing", "Frame timing hook")
+    native.slider("gamma", "Gamma", min = 0.5, max = 2.5, default = 1.0, step = 0.1)
+    native.toggle("debug_patch", "Skip debug check", description = "Development builds only")
 }

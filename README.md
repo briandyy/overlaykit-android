@@ -118,6 +118,7 @@ control is a local preference. The adapter contract is in [docs/adapter.md](docs
 | [JSON schema](docs/schema.md) | Building a panel from a validated JSON file |
 | [Theming](docs/theming.md) | Graphite and Linen schemes, tokens, contrast |
 | [Accessibility](docs/accessibility.md) | TalkBack, touch targets, motion |
+| [Native code](docs/native-integration.md) | Connecting controls to your own native code with JNI, ShadowHook, Dobby or KittyMemory |
 | [Compatibility](docs/compatibility.md) | What changes between Android 5 and 18 |
 | [Testing](docs/testing.md) | Unit tests, rendered screenshots, the demo harness |
 | [Architecture](docs/architecture.md) and [Design](docs/design.md) | How it is built and why it looks the way it does |
