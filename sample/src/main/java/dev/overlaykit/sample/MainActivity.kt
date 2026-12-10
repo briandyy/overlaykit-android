@@ -30,6 +30,7 @@ import dev.overlaykit.OverlayHostService
 import dev.overlaykit.OverlayPreferences
 import dev.overlaykit.core.ColorScheme
 import dev.overlaykit.core.Themes
+import dev.overlaykit.engine.NativeEngine
 import kotlin.math.roundToInt
 
 /**
@@ -152,6 +153,13 @@ class MainActivity : Activity() {
         status.addView(divider())
         serviceValue = text(null, 13f, s.textSecondary)
         status.addView(statusRow(getString(R.string.row_service), serviceValue))
+        status.addView(divider())
+        val nativePing = NativeEngine.nativePing()
+        val engineStatus = nativePing ?: getString(R.string.val_engine_unavailable, NativeEngine.loadError())
+        status.addView(statusRow(
+            getString(R.string.row_native_engine),
+            text(engineStatus, 13f, if (nativePing == null) s.error else s.textSecondary),
+        ))
         col.addView(status, lp())
 
         // Actions
