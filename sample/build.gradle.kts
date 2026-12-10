@@ -5,6 +5,8 @@ plugins {
 android {
     namespace = "dev.overlaykit.sample"
     compileSdk = 37
+    // Use the same NDK as :engine so APK packaging can find llvm-strip.
+    ndkVersion = "27.3.13750724"
 
     defaultConfig {
         applicationId = "dev.overlaykit.sample"
@@ -18,6 +20,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            ndk.debugSymbolLevel = "NONE"
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             // Debug-signed so the release build can be installed for profiling. Replace for distribution.
             signingConfig = signingConfigs.getByName("debug")
