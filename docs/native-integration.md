@@ -1,4 +1,4 @@
-# Native code: JNI, ShadowHook, Dobby and KittyMemory
+# Native code and hooking libraries
 
 This guide shows how to connect panel controls to native code **inside your own app's process**:
 your own `.so` libraries, or prebuilt libraries you ship in your APK and are licensed to modify.
@@ -13,8 +13,29 @@ apps, and OverlayKit does not inject into other processes.
 | Situation | Use |
 |---|---|
 | You have the source of the native code | A JNI setter. No hooking needed. |
-| A prebuilt library has a function whose behavior you want to wrap (timing, logging, a value you want to override) | An inline hook: ShadowHook or Dobby |
-| You need to flip a few bytes in a prebuilt library you are allowed to modify, for example a debug check, in development builds | A memory patch: KittyMemory |
+| A prebuilt library calls a function in another library (`open`, `malloc`, a vendor API) and you want to wrap those calls | A PLT hook: [ByteHook](#option-d-bytehook) |
+| You want to wrap a function's own body, including internal calls | An inline hook: [ShadowHook](#option-a-shadowhook), or [Frida Gum](#option-e-frida-gum) |
+| You need to flip a few bytes in a prebuilt library you are allowed to modify | A memory patch: [KittyMemory](#option-c-kittymemory) or [Frida Gum](#option-e-frida-gum) |
+| The code you want to wrap is Java or Kotlin, in a library you bundle | An ART method hook: [LSPlant](#option-f-lsplant) |
+
+## The libraries at a glance
+
+Checked in December 2026. "Last commit" is the newest commit on the default branch.
+
+| Library | What it hooks | ABIs | Android | Package | License | Last commit |
+|---|---|---|---|---|---|---|
+| ShadowHook 2.0.1 | Native functions, inline | arm, arm64 | 4.1 to 17 | Maven + Prefab | MIT | Nov 2026 |
+| ByteHook 1.1.2 | Native calls between libraries, PLT/GOT | arm, arm64, x86, x86_64 | 4.1 to 17 | Maven + Prefab | MIT | Jun 2026 |
+| Frida Gum 17.31.1 | Native functions, inline; memory scan and patch | arm, arm64, x86, x86_64 | see Frida's release notes | Prebuilt devkit | wxWindows Library Licence 3.1 | Dec 2026 |
+| KittyMemory | Memory patch, maps, ELF symbols | see its README | 5.0+ | Source files | MIT | Oct 2026 |
+| LSPlant | Java methods in ART | arm, arm64, x86, x86_64, riscv64 | 5.0 to 17 | Maven + Prefab | LGPL 3.0 | Dec 2026 |
+| Dobby | Native functions, inline | arm, arm64, x86, x86_64 | not stated | Source | Apache 2.0 | **Mar 2024** |
+
+Dobby has had no commits since March 2024. It is kept below for reference, but prefer ShadowHook
+or Frida Gum for new work.
+
+ShadowHook and ByteHook come from the same team at ByteDance and can be used together: ShadowHook
+for inline hooks, ByteHook for PLT hooks.
 
 Hooks and patches depend on the exact binary. A library update can move or change the function,
 so treat them as fragile and always report failure honestly to the panel (see below).
@@ -226,7 +247,10 @@ Notes:
 - If an app ships ShadowHook in more than one module, only one copy of `libshadowhook.so` should
   end up in the APK. The ShadowHook README explains the packaging options.
 
-## Option B: Dobby
+## Option B: Dobby (no longer maintained)
+
+Dobby's last commit was in March 2024 and it has many open issues. The section stays for projects
+that already use it.
 
 [Dobby](https://github.com/jmpews/Dobby) is a multi-platform inline hook framework, Apache 2.0
 licensed. It has no Maven package; you build it from source with your CMake project.
@@ -340,6 +364,309 @@ Notes:
 - The bytes are architecture-specific. Define them per ABI or report the feature as unsupported
   on the others, as above.
 - Prefer exported symbols over hard-coded offsets. Offsets break with every rebuild of the library.
+
+## Option D: ByteHook
+
+[ByteHook](https://github.com/bytedance/bhook) is a PLT hook library from the ShadowHook team.
+Instead of rewriting a function's code, it changes the address that one library uses to call a
+function in another library. That makes it safer than an inline hook, but it only sees calls that
+cross a library boundary: if `libvendor.so` calls its own internal function, ByteHook cannot see it.
+
+```kotlin
+// app/build.gradle.kts
+android { buildFeatures { prefab = true } }
+dependencies { implementation("com.bytedance:bytehook:1.1.2") }
+```
+
+```cmake
+find_package(bytehook REQUIRED CONFIG)
+target_link_libraries(engine_bridge bytehook::bytehook log)
+```
+
+Initialize from Kotlin once, for example in `Application.onCreate` or before the adapter connects:
+
+```kotlin
+com.bytedance.android.bytehook.ByteHook.init()
+```
+
+This example counts the files `libvendor.so` opens, and shows the number in a key-value row:
+
+```cpp
+#include "bytehook.h"
+#include <fcntl.h>
+#include <atomic>
+
+static std::atomic<long> g_open_count{0};
+static bytehook_stub_t g_open_stub = nullptr;
+
+static int proxy_open(const char* path, int flags, mode_t mode) {
+    BYTEHOOK_STACK_SCOPE();                         // required in every proxy
+    g_open_count.fetch_add(1);
+    return BYTEHOOK_CALL_PREV(proxy_open, path, flags, mode);
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_example_NativeEngine_setOpenCounter(JNIEnv*, jobject, jboolean enable) {
+    set_error(nullptr);
+    if (enable && g_open_stub == nullptr) {
+        // caller: libvendor.so only. callee: any library (nullptr). symbol: open.
+        g_open_stub = bytehook_hook_single("libvendor.so", nullptr, "open",
+                                           (void*)proxy_open, nullptr, nullptr);
+        if (g_open_stub == nullptr) set_error("bytehook_hook_single failed");
+    } else if (!enable && g_open_stub != nullptr) {
+        if (bytehook_unhook(g_open_stub) == BYTEHOOK_STATUS_CODE_OK) g_open_stub = nullptr;
+        else set_error("bytehook_unhook failed");
+    }
+    return g_open_stub != nullptr;
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_example_NativeEngine_openCount(JNIEnv*, jobject) { return g_open_count.load(); }
+```
+
+Notes:
+
+- Always call the original through `BYTEHOOK_CALL_PREV`, and always use `BYTEHOOK_STACK_SCOPE()`
+  (or `BYTEHOOK_POP_STACK()` before every return). ByteHook uses them to let several hooks on the
+  same function coexist and to stop proxies from calling each other in a loop.
+- `bytehook_hook_partial` and `bytehook_hook_all` hook calls from a filtered set of libraries or
+  from all of them. Keep the scope as small as possible.
+- The hook result is reported asynchronously through the `hooked` callback, which this example
+  leaves out. If you need to know exactly when the hook took effect, pass a callback and send a
+  snapshot from it.
+- To show a live number such as `openCount()` in the panel, poll it from the adapter every second
+  or so and call `listener.onExternalChange("open_count", value, null)`, or update a
+  `KeyValueHandle` with `setValue`.
+
+## Option E: Frida Gum
+
+[Frida Gum](https://github.com/frida/frida-gum) is the instrumentation engine inside Frida. Used as
+a library, it gives you inline hooks (the Interceptor), memory reading, scanning and code patching,
+module and symbol lookup, and more, in one package. It is the most complete option here and the
+most actively developed, at the cost of size and complexity.
+
+Frida Gum is not on Maven. Each Frida release publishes a "devkit" per ABI: an archive with one
+header, `frida-gum.h`, and one static library, `libfrida-gum.a`. Download the archives named
+`frida-gum-devkit-<version>-android-<arch>.tar.xz` from the
+[Frida releases page](https://github.com/frida/frida/releases) and unpack them as:
+
+```
+src/main/cpp/third_party/frida-gum/arm64-v8a/frida-gum.h
+src/main/cpp/third_party/frida-gum/arm64-v8a/libfrida-gum.a
+src/main/cpp/third_party/frida-gum/armeabi-v7a/...
+```
+
+```cmake
+set(GUM_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/frida-gum/${ANDROID_ABI})
+add_library(frida-gum STATIC IMPORTED)
+set_target_properties(frida-gum PROPERTIES IMPORTED_LOCATION ${GUM_DIR}/libfrida-gum.a)
+
+add_library(engine_bridge SHARED engine_bridge.cpp)
+target_include_directories(engine_bridge PRIVATE ${GUM_DIR})
+target_link_libraries(engine_bridge frida-gum log dl)
+```
+
+The gamma override from Option A, written with Gum's Interceptor:
+
+```cpp
+#include "frida-gum.h"
+
+static GumInterceptor* g_interceptor = nullptr;
+static gpointer g_gamma_target = nullptr;
+static get_gamma_t orig_get_gamma_gum = nullptr;
+
+static float gum_proxy_get_gamma(void* ctx) {
+    return g_gamma_override.load() ? g_gamma.load() : orig_get_gamma_gum(ctx);
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_example_NativeEngine_init(JNIEnv*, jobject) {
+    gum_init_embedded();
+    g_interceptor = gum_interceptor_obtain();
+    return JNI_TRUE;
+}
+
+static bool install_gamma_hook() {
+    GumModule* vendor = gum_process_find_module_by_name("libvendor.so");
+    if (vendor == nullptr) { set_error("libvendor.so is not loaded"); return false; }
+    GumAddress addr = gum_module_find_export_by_name(vendor, "vendor_get_gamma");
+    g_object_unref(vendor);
+    if (addr == 0) { set_error("vendor_get_gamma not found"); return false; }
+
+    g_gamma_target = GSIZE_TO_POINTER(addr);
+    gum_interceptor_begin_transaction(g_interceptor);
+    GumReplaceReturn r = gum_interceptor_replace(g_interceptor, g_gamma_target,
+        (gpointer)gum_proxy_get_gamma, (gpointer*)&orig_get_gamma_gum, nullptr);
+    gum_interceptor_end_transaction(g_interceptor);
+    if (r != GUM_REPLACE_OK) { set_error("gum_interceptor_replace failed"); g_gamma_target = nullptr; }
+    return r == GUM_REPLACE_OK;
+}
+
+static void remove_gamma_hook() {
+    if (g_gamma_target == nullptr) return;
+    gum_interceptor_revert(g_interceptor, g_gamma_target);
+    g_gamma_target = nullptr;
+}
+```
+
+Gum can also patch code, which covers what KittyMemory does. `gum_memory_patch_code` makes the
+page writable, calls your function with a writable view of the address, then restores protection
+and flushes the instruction cache:
+
+```cpp
+struct PatchBytes { const guint8* data; gsize size; };
+
+static void write_bytes(gpointer mem, gpointer user_data) {
+    auto* p = static_cast<PatchBytes*>(user_data);
+    memcpy(mem, p->data, p->size);
+}
+
+static bool patch(gpointer address, const guint8* bytes, gsize size) {
+    PatchBytes p{bytes, size};
+    return gum_memory_patch_code(address, size, write_bytes, &p);
+}
+```
+
+Save the original bytes first (`gum_memory_read` or a plain `memcpy`) so you can restore them,
+and confirm the state by comparing the bytes at the address afterwards, as in Option C.
+
+Notes:
+
+- `gum_process_find_module_by_name` returns a module object you own; release it with
+  `g_object_unref` as shown.
+- The API here matches the 17.31.1 headers. Frida 17 changed several module and symbol functions
+  compared with Frida 16, so older examples found online may not compile.
+- The static library is large. Expect each ABI of your app to grow by several megabytes.
+- Read the wxWindows Library Licence before shipping. It is the LGPL with an extra permission for
+  distributing binaries built from it.
+
+## Option F: LSPlant
+
+[LSPlant](https://github.com/LSPosed/LSPlant) hooks **Java methods** in the Android runtime (ART),
+not native functions. It is the engine behind LSPosed. Use it when the code whose behavior you want
+to wrap is Java or Kotlin inside a library you bundle and cannot change.
+
+LSPlant does not hook native code itself. You give it an inline hooker and a symbol resolver for
+`libart.so`; ShadowHook works as the hooker.
+
+```kotlin
+// app/build.gradle.kts
+android { buildFeatures { prefab = true } }
+dependencies {
+    implementation("org.lsposed.lsplant:lsplant:<version>")   // pick a release from Maven Central
+    implementation("com.bytedance.android:shadowhook:2.0.1")
+}
+```
+
+Initialize in `JNI_OnLoad`. The resolvers must find symbols in both `.dynsym` and `.symtab`, and
+also by prefix. ShadowHook's `shadowhook_dlsym` covers the exact lookups; for the prefix lookup,
+LSPlant's own test project includes a small resolver built on xDL
+(`test/src/main/jni/xdl.c` in the LSPlant repository) that you can copy.
+
+```cpp
+#include <lsplant.hpp>
+#include "shadowhook.h"
+#include <mutex>
+#include <unordered_map>
+
+static std::mutex g_stub_lock;
+static std::unordered_map<void*, void*> g_stubs;   // target address -> ShadowHook stub
+static bool g_lsplant_ready = false;
+
+static void* inline_hooker(void* target, void* hooker) {
+    void* orig = nullptr;
+    void* stub = shadowhook_hook_func_addr(target, hooker, &orig);
+    if (stub == nullptr) return nullptr;
+    std::lock_guard<std::mutex> lock(g_stub_lock);
+    g_stubs[target] = stub;
+    return orig;
+}
+
+static bool inline_unhooker(void* target) {
+    std::lock_guard<std::mutex> lock(g_stub_lock);
+    auto it = g_stubs.find(target);
+    if (it == g_stubs.end()) return false;
+    bool ok = shadowhook_unhook(it->second) == 0;
+    if (ok) g_stubs.erase(it);
+    return ok;
+}
+
+extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
+    JNIEnv* env = nullptr;
+    if (vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK) return JNI_ERR;
+    if (shadowhook_init(SHADOWHOOK_MODE_UNIQUE, false) != SHADOWHOOK_ERRNO_OK) return JNI_VERSION_1_6;
+
+    void* art = shadowhook_dlopen("libart.so");
+    if (art == nullptr) return JNI_VERSION_1_6;
+
+    lsplant::InitInfo info{
+        .inline_hooker = inline_hooker,
+        .inline_unhooker = inline_unhooker,
+        .art_symbol_resolver = [art](std::string_view name) {
+            return shadowhook_dlsym(art, std::string(name).c_str());
+        },
+        .art_symbol_prefix_resolver = [](std::string_view prefix) {
+            // Not part of ShadowHook. Copy a prefix lookup such as xdl_dsym_prefix
+            // from LSPlant's test resolver and call it here.
+            return resolve_art_symbol_by_prefix(prefix);
+        },
+    };
+    g_lsplant_ready = lsplant::Init(env, info);
+    return JNI_VERSION_1_6;
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_com_example_JavaHooks_hook(JNIEnv* env, jclass, jobject target, jobject hooker, jobject callback) {
+    return g_lsplant_ready ? lsplant::Hook(env, target, hooker, callback) : nullptr;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_example_JavaHooks_unhook(JNIEnv* env, jclass, jobject target) {
+    return g_lsplant_ready && lsplant::UnHook(env, target);
+}
+```
+
+On the Kotlin side, a hooker object holds the backup method and the value from the panel. The
+callback must be `public Object name(Object[] args)`; in Kotlin that is
+`fun name(args: Array<Any?>): Any?`. For instance methods, `args[0]` is `this`.
+
+```kotlin
+object JavaHooks {
+    init { System.loadLibrary("engine_bridge") }
+    @JvmStatic external fun hook(target: Method, hooker: Any, callback: Method): Method?
+    @JvmStatic external fun unhook(target: Method): Boolean
+}
+
+class GammaHooker {
+    @Volatile var override: Float? = null
+    private var backup: Method? = null
+    private val target = Class.forName("com.vendor.Renderer").getDeclaredMethod("getGamma")
+
+    fun callback(args: Array<Any?>): Any? {
+        override?.let { return it }
+        return backup!!.invoke(args[0], *args.copyOfRange(1, args.size))
+    }
+
+    fun install(): Boolean {
+        val cb = GammaHooker::class.java.getDeclaredMethod("callback", Array<Any?>::class.java)
+        backup = JavaHooks.hook(target, this, cb)?.apply { isAccessible = true }
+        return backup != null
+    }
+
+    fun remove(): Boolean = JavaHooks.unhook(target).also { if (it) backup = null }
+}
+```
+
+In the adapter, `install()` and `remove()` go behind a toggle and `override` behind a slider,
+exactly like the native examples.
+
+Notes:
+
+- ART may inline a short method into its callers, and then the hook is never reached from there.
+  `lsplant::Deoptimize` on the caller fixes that.
+- Calling the backup after `UnHook` is undefined behavior; clear it as shown.
+- LSPlant is LGPL 3.0. Linking it as a shared library from Maven is the usual setup; changes to
+  LSPlant itself must be published under the same license.
 
 ## Before you ship
 

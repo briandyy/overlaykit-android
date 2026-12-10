@@ -3,6 +3,7 @@ package dev.overlaykit.sample
 import android.app.Activity
 import android.os.Build
 import java.util.concurrent.Executors
+import java.lang.reflect.Method
 import dev.overlaykit.OverlayHostService
 import dev.overlaykit.OverlayPreferences
 import dev.overlaykit.OverlaySdk
@@ -246,4 +247,29 @@ private fun nativePanel(sdk: OverlaySdk) {
     native.toggle("timing", "Frame timing hook")
     native.slider("gamma", "Gamma", min = 0.5, max = 2.5, default = 1.0, step = 0.1)
     native.toggle("debug_patch", "Skip debug check", description = "Development builds only")
+}
+
+// docs/native-integration.md, LSPlant
+private object JavaHooks {
+    @JvmStatic external fun hook(target: Method, hooker: Any, callback: Method): Method?
+    @JvmStatic external fun unhook(target: Method): Boolean
+}
+
+private class GammaHooker {
+    @Volatile var override: Float? = null
+    private var backup: Method? = null
+    private val target = Class.forName("com.vendor.Renderer").getDeclaredMethod("getGamma")
+
+    fun callback(args: Array<Any?>): Any? {
+        override?.let { return it }
+        return backup!!.invoke(args[0], *args.copyOfRange(1, args.size))
+    }
+
+    fun install(): Boolean {
+        val cb = GammaHooker::class.java.getDeclaredMethod("callback", Array<Any?>::class.java)
+        backup = JavaHooks.hook(target, this, cb)?.apply { isAccessible = true }
+        return backup != null
+    }
+
+    fun remove(): Boolean = JavaHooks.unhook(target).also { if (it) backup = null }
 }
