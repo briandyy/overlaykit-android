@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "OverlayKit"
 include(":overlaykit", ":sample")
+include(":engine")
