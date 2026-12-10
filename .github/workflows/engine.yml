@@ -1,0 +1,56 @@
+name: Native engine
+
+on:
+  push:
+    paths:
+      - 'engine/**'
+      - '.github/workflows/engine.yml'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.abi }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [x86]
+    env:
+      TARGET_ABI: ${{ matrix.abi }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Install Android SDK and NDK
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.3.13750724"
+
+      - name: Assemble release
+        run: ./gradlew :engine:assembleRelease "-PtargetAbi=$TARGET_ABI"
+
+      - name: Collect and inspect the shared library
+        run: |
+          output="out/$TARGET_ABI/libbriandyy.so"
+          mkdir -p "out/$TARGET_ABI"
+          unzip -p engine/build/outputs/aar/engine-release.aar "jni/$TARGET_ABI/libbriandyy.so" > "$output"
+          test -s "$output"
+          wc -c "$output"
+          sha256sum "$output"
+          readelf --dyn-syms --wide "$output" | grep ' Java_dev_overlaykit_engine_NativeEngine_nativePing$'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libbriandyy-${{ matrix.abi }}
+          path: out/${{ matrix.abi }}/libbriandyy.so
+          if-no-files-found: error
