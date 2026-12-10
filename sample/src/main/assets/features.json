@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "categories": [{"id": "schema", "labelKey": "cat.schema"}],
+  "features": [
+    {"id": "schema.enabled", "labelKey": "feature.enabled", "category": "schema", "component": "toggle",
+     "valueType": "boolean", "default": true, "quickAccess": false},
+    {"id": "schema.intensity", "labelKey": "feature.intensity", "category": "schema", "component": "slider",
+     "valueType": "number", "default": 40, "constraints": {"min": 0, "max": 100, "step": 5, "unit": "%"},
+     "commitPolicy": "onRelease", "requires": ["schema.enabled"], "pinnable": true},
+    {"id": "schema.style", "labelKey": "feature.style", "category": "schema", "component": "dropdown",
+     "valueType": "optionId", "default": "flat",
+     "options": [{"id": "flat", "labelKey": "style.flat"}, {"id": "outline", "labelKey": "style.outline"}, {"id": "solid", "labelKey": "style.solid"}]}
+  ]
+}

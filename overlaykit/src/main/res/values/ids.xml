@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="ok_action_row_menu" type="id" />
+    <item name="ok_action_open_main" type="id" />
+    <item name="ok_action_open_mini" type="id" />
+    <item name="ok_action_hide" type="id" />
+</resources>
