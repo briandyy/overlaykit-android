@@ -267,4 +267,44 @@ class UiSnapshotTest {
         drawAt(c, mr, mini.params.x, mini.params.y)
         save(bmp, "08_mini_light.png")
     }
+
+    // --- Layers for the README animation (transparent background, one window each) -----------
+
+    private fun layer(v: View, width: Int, maxHeight: Int, name: String) {
+        layoutRoot(v, width, maxHeight)
+        val bmp = Bitmap.createBitmap(v.measuredWidth, v.measuredHeight, Bitmap.Config.ARGB_8888)
+        v.draw(Canvas(bmp))
+        val f = File("build/demo").apply { mkdirs() }.resolve(name)
+        FileOutputStream(f).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun mainLayer(name: String, before: (MainWindowView) -> Unit = {}) {
+        sdk = build("paper")
+        val main = MainWindowView(sdk, sdk.mainWindow()!!)
+        val root = main.rootView as OverlayRoot
+        layoutRoot(root, main.params.width, root.maxHeightPx)
+        before(main)
+        idle()
+        layer(root, main.params.width, root.maxHeightPx, name)
+    }
+
+    @Test fun demoLayers() {
+        mainLayer("a_main.png")
+        mainLayer("b_dropdown.png") { m ->
+            m.panelController.optionPicker(quality, findByDescription(m.rootView, "Quality")!!)
+        }
+        mainLayer("c_number.png") { m -> m.panelController.numberEditor(amount) }
+        mainLayer("d_number_80.png") { m ->
+            m.panelController.numberEditor(amount)
+            amount.setDraftValue(80.0)
+        }
+        mainLayer("e_color.png") { m -> m.panelController.colorPicker(accent) }
+
+        val s = build("paper")
+        val mini = MiniWindowView(s)
+        val mr = mini.rootView as OverlayRoot
+        layer(mr, mini.params.width, mr.maxHeightPx, "f_mini.png")
+        val bubble = BubbleWindow(s)
+        layer(bubble.rootView, bubble.params.width, bubble.params.height, "g_bubble.png")
+    }
 }

@@ -1,0 +1,74 @@
+name: Bug report
+description: Something does not work or looks wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. The device details matter a lot for overlay bugs, because window
+        behavior differs between Android versions and manufacturer skins.
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+      placeholder: |
+        1. Opened the Main panel
+        2. Tapped "Quality"
+        3. The menu opened behind the panel
+    validations:
+      required: true
+
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      placeholder: Xiaomi 14, Pixel 8, Samsung A54 ...
+    validations:
+      required: true
+
+  - type: input
+    id: android
+    attributes:
+      label: Android version and skin
+      placeholder: Android 15, HyperOS 2.0
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: OverlayKit version or commit
+      placeholder: v0.1.0, or a commit hash
+    validations:
+      required: true
+
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where does it happen
+      multiple: true
+      options:
+        - Main panel
+        - Mini panel
+        - Bubble
+        - An editor page (number, text, color, list)
+        - Menu or dropdown
+        - Keyboard or back navigation
+        - Service, notification or permissions
+        - Demo app screen
+        - Not sure
+
+  - type: textarea
+    id: media
+    attributes:
+      label: Screenshots or screen recording
+      description: Drag files here. A short recording helps most with gesture and window bugs.
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logcat
+      description: Optional. Output of `adb logcat` around the problem, filtered to your app if possible.
+      render: text

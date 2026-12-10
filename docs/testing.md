@@ -1,5 +1,9 @@
 # Testing
 
+On GitHub, the same checks can be started by hand from the Actions tab (workflow
+"Build and test", button "Run workflow"). It never runs automatically. Test reports, the rendered
+screenshots and the APKs are kept as downloads for 7 days.
+
 ```bash
 ./gradlew :overlaykit:testDebugUnitTest :sample:testDebugUnitTest
 ./gradlew lintDebug
@@ -31,6 +35,11 @@ One test is a regression check: opening a menu on a short tab must not make the 
 
 To refresh the images in `docs/images/`, run the tests and copy the files from both
 `build/snapshots` folders.
+
+`demo.gif` in the README is built from the same real Views. The `demoLayers` test writes each
+window to `overlaykit/build/demo/` with a transparent background, and a small script composes the
+movement, taps and transitions on top of a placeholder app. It is not a screen recording: the
+animations between states are drawn by the script, not by OverlayKit.
 
 ## The demo harness
 

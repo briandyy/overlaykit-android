@@ -2,7 +2,9 @@
 
 Floating control panels for Android, built on `WindowManager` and plain Views.
 
-![Main panel, number editor and Mini panel](docs/images/overview.png)
+<p align="center">
+  <img src="docs/images/demo.gif" width="320" alt="Moving the panel, opening a dropdown and the number editor, then minimizing to the Mini panel and the bubble">
+</p>
 
 A typical overlay menu shows what you tapped. OverlayKit shows what the other side actually
 applied. Every control keeps the value you are dragging, the value it asked for, and the
@@ -12,12 +14,14 @@ on a disconnect, the row says so in plain text instead of flipping a switch and 
 The same state is shared by three window sizes: a full panel with tabs and search, a compact
 Mini panel for the controls you pin, and a 48dp bubble. Moving between them never resets a value.
 
+![Main panel, number editor and Mini panel](docs/images/overview.png)
+
 ## Status
 
 This is an early release (milestone P0 of the project spec). It builds, it has tests, and
 it has run on one phone. Read this list before depending on it.
 
-- Tested: 64 library tests and 2 app tests run on every build. 49 cover the state model,
+- Tested: 65 library tests and 2 app tests, run with `./gradlew test`. 49 cover the state model,
   validation, colors, geometry and the JSON schema. The rest render the real Views to PNG with
   Robolectric. Every image in this README comes from those tests.
 - Lint reports no errors at `minSdk 21`, so every API-level branch is guarded.

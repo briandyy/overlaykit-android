@@ -17,7 +17,7 @@ Last updated: December 2026.
 
 ## Verified how
 
-- 64 library tests and 2 demo app tests. 49 are pure logic; the rest render real Views with
+- 65 library tests and 2 demo app tests. 49 are pure logic; the rest render real Views with
   Robolectric and check the images.
 - Lint with no errors on both modules.
 - Manual use of earlier builds on one phone running a recent Android version.
