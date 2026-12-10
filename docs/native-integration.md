@@ -546,73 +546,210 @@ Notes:
 not native functions. It is the engine behind LSPosed. Use it when the code whose behavior you want
 to wrap is Java or Kotlin inside a library you bundle and cannot change.
 
-LSPlant does not hook native code itself. You give it an inline hooker and a symbol resolver for
-`libart.so`; ShadowHook works as the hooker.
+LSPlant needs three things from you at startup: an inline hooker, an inline unhooker, and two
+symbol resolvers for `libart.so`. The resolvers must find symbols in both `.dynsym` and `.symtab`
+(on many devices the `.symtab` of `libart.so` is only available as a compressed copy in
+`.gnu_debugdata`), and one of them must match by prefix. The setup below uses:
+
+- **ShadowHook** as the inline hooker and unhooker;
+- **[xDL](https://github.com/hexhacking/xDL)** (MIT, maintained by ShadowHook's lead developer) for symbol
+  lookup, because it reads `.symtab` including the compressed copy. xDL has no prefix lookup, so a
+  small one is added below, using the same approach as LSPlant's own test project.
+
+### Files
+
+```
+src/main/cpp/
+  CMakeLists.txt
+  engine_bridge.cpp      LSPlant setup and JNI functions
+  art_symbols.c          prefix lookup on top of xDL
+  art_symbols.h
+  third_party/xDL/       git submodule: https://github.com/hexhacking/xDL
+```
+
+### Gradle
 
 ```kotlin
 // app/build.gradle.kts
-android { buildFeatures { prefab = true } }
+android {
+    buildFeatures { prefab = true }
+    defaultConfig {
+        ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
+        externalNativeBuild {
+            // The regular lsplant package links against the shared C++ runtime.
+            // Use "org.lsposed.lsplant:lsplant-standalone" instead to avoid libc++_shared.so.
+            cmake { arguments += "-DANDROID_STL=c++_shared" }
+        }
+    }
+    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } }
+}
 dependencies {
     implementation("org.lsposed.lsplant:lsplant:<version>")   // pick a release from Maven Central
     implementation("com.bytedance.android:shadowhook:2.0.1")
 }
 ```
 
-Initialize in `JNI_OnLoad`. The resolvers must find symbols in both `.dynsym` and `.symtab`, and
-also by prefix. ShadowHook's `shadowhook_dlsym` covers the exact lookups; for the prefix lookup,
-LSPlant's own test project includes a small resolver built on xDL
-(`test/src/main/jni/xdl.c` in the LSPlant repository) that you can copy.
+### CMakeLists.txt
+
+```cmake
+cmake_minimum_required(VERSION 3.22)
+project(engine_bridge C CXX)
+set(CMAKE_CXX_STANDARD 20)          # lsplant.hpp uses std::span
+
+set(XDL_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/xDL/xdl/src/main/cpp)
+
+find_package(shadowhook REQUIRED CONFIG)
+find_package(lsplant REQUIRED CONFIG)
+
+add_library(engine_bridge SHARED
+    engine_bridge.cpp
+    art_symbols.c                   # includes xdl.c itself, so xdl.c is not listed here
+    ${XDL_DIR}/xdl_iterate.c
+    ${XDL_DIR}/xdl_linker.c
+    ${XDL_DIR}/xdl_lzma.c
+    ${XDL_DIR}/xdl_util.c)
+target_include_directories(engine_bridge PRIVATE ${XDL_DIR} ${XDL_DIR}/include)
+target_link_libraries(engine_bridge shadowhook::shadowhook lsplant::lsplant log)
+```
+
+### art_symbols.h
+
+```c
+#pragma once
+#include <stddef.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+// Exact lookup in .dynsym, then .symtab (including the compressed .gnu_debugdata copy).
+void *art_sym(void *handle, const char *name);
+
+// First .symtab symbol whose name equals `prefix` or starts with it.
+void *art_sym_prefix(void *handle, const char *prefix);
+
+#ifdef __cplusplus
+}
+#endif
+```
+
+### art_symbols.c
+
+xDL keeps the loaded symbol table in a private struct. To walk it, this file compiles xDL's
+`xdl.c` into itself so its internal types and helpers are visible. That ties the file to xDL's
+internals: pin the submodule to a known commit and re-check after updating it. The helpers used
+here (`xdl_ensure_symtab_loaded`, `xdl_dsym_is_match`, `xdl_resolve_symbol_address`,
+`XDL_SYMTAB_IS_EXPORT_SYM`) exist in xDL's main branch as of December 2026.
+
+```c
+#include "art_symbols.h"
+
+#include <string.h>
+
+#include "xdl.c"        // brings in xdl_t and xDL's static helpers
+#include "xdl_util.h"   // xdl_util_starts_with
+
+void *art_sym(void *handle, const char *name) {
+    void *addr = xdl_sym(handle, name, NULL);        // .dynsym
+    if (addr == NULL) addr = xdl_dsym(handle, name, NULL);   // .symtab
+    return addr;
+}
+
+void *art_sym_prefix(void *handle, const char *prefix) {
+    if (handle == NULL || prefix == NULL) return NULL;
+
+    void *exact = xdl_sym(handle, prefix, NULL);
+    if (exact != NULL) return exact;
+
+    xdl_t *self = (xdl_t *)handle;
+    xdl_ensure_symtab_loaded(self);                  // loads .symtab once, thread safe
+    if (self->symtab == NULL) return NULL;
+
+    size_t prefix_len = strlen(prefix);
+    for (size_t i = 0; i < self->symtab_cnt; i++) {
+        ElfW(Sym) *sym = self->symtab + i;
+        if (!XDL_SYMTAB_IS_EXPORT_SYM(sym->st_shndx)) continue;   // skip undefined and special
+        if (sym->st_name >= self->strtab_sz) continue;            // corrupt entry
+        const char *name = self->strtab + sym->st_name;
+        // xdl_dsym_is_match also accepts compiler suffixes such as ".llvm.1234"
+        if (!xdl_dsym_is_match(name, prefix, prefix_len) && !xdl_util_starts_with(name, prefix))
+            continue;
+        return xdl_resolve_symbol_address(self, sym, NULL);
+    }
+    return NULL;
+}
+```
+
+### engine_bridge.cpp
 
 ```cpp
+#include <jni.h>
 #include <lsplant.hpp>
-#include "shadowhook.h"
 #include <mutex>
+#include <string>
 #include <unordered_map>
 
-static std::mutex g_stub_lock;
-static std::unordered_map<void*, void*> g_stubs;   // target address -> ShadowHook stub
-static bool g_lsplant_ready = false;
+#include "shadowhook.h"
+#include "xdl.h"
+#include "art_symbols.h"
 
-static void* inline_hooker(void* target, void* hooker) {
+namespace {
+
+std::mutex g_stub_lock;
+std::unordered_map<void*, void*> g_stubs;   // hooked address -> ShadowHook stub
+void* g_art = nullptr;                      // xDL handle for libart.so, kept open
+bool g_lsplant_ready = false;
+
+// LSPlant calls this to hook an ART-internal function. Return the "call original" pointer.
+void* inline_hooker(void* target, void* replacement) {
     void* orig = nullptr;
-    void* stub = shadowhook_hook_func_addr(target, hooker, &orig);
+    void* stub = shadowhook_hook_func_addr(target, replacement, &orig);
     if (stub == nullptr) return nullptr;
     std::lock_guard<std::mutex> lock(g_stub_lock);
     g_stubs[target] = stub;
     return orig;
 }
 
-static bool inline_unhooker(void* target) {
+// LSPlant passes the address it hooked; ShadowHook needs the stub, hence the map.
+bool inline_unhooker(void* target) {
     std::lock_guard<std::mutex> lock(g_stub_lock);
     auto it = g_stubs.find(target);
     if (it == g_stubs.end()) return false;
-    bool ok = shadowhook_unhook(it->second) == 0;
-    if (ok) g_stubs.erase(it);
-    return ok;
+    if (shadowhook_unhook(it->second) != 0) return false;
+    g_stubs.erase(it);
+    return true;
 }
+
+}  // namespace
 
 extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
     JNIEnv* env = nullptr;
     if (vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK) return JNI_ERR;
+
+    // Failures below leave g_lsplant_ready false. The library still loads, and the
+    // adapter reports the Java hooks as unavailable instead of crashing the app.
     if (shadowhook_init(SHADOWHOOK_MODE_UNIQUE, false) != SHADOWHOOK_ERRNO_OK) return JNI_VERSION_1_6;
 
-    void* art = shadowhook_dlopen("libart.so");
-    if (art == nullptr) return JNI_VERSION_1_6;
+    g_art = xdl_open("libart.so", XDL_DEFAULT);
+    if (g_art == nullptr) return JNI_VERSION_1_6;
 
     lsplant::InitInfo info{
         .inline_hooker = inline_hooker,
         .inline_unhooker = inline_unhooker,
-        .art_symbol_resolver = [art](std::string_view name) {
-            return shadowhook_dlsym(art, std::string(name).c_str());
+        .art_symbol_resolver = [](std::string_view name) {
+            return art_sym(g_art, std::string(name).c_str());
         },
         .art_symbol_prefix_resolver = [](std::string_view prefix) {
-            // Not part of ShadowHook. Copy a prefix lookup such as xdl_dsym_prefix
-            // from LSPlant's test resolver and call it here.
-            return resolve_art_symbol_by_prefix(prefix);
+            return art_sym_prefix(g_art, std::string(prefix).c_str());
         },
     };
     g_lsplant_ready = lsplant::Init(env, info);
     return JNI_VERSION_1_6;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_example_JavaHooks_isReady(JNIEnv*, jclass) {
+    return g_lsplant_ready;
 }
 
 extern "C" JNIEXPORT jobject JNICALL
@@ -624,7 +761,22 @@ extern "C" JNIEXPORT jboolean JNICALL
 Java_com_example_JavaHooks_unhook(JNIEnv* env, jclass, jobject target) {
     return g_lsplant_ready && lsplant::UnHook(env, target);
 }
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_example_JavaHooks_deoptimize(JNIEnv* env, jclass, jobject method) {
+    return g_lsplant_ready && lsplant::Deoptimize(env, method);
+}
 ```
+
+Why the details matter:
+
+- `std::string(name).c_str()`: LSPlant passes `std::string_view`, which is not guaranteed to end
+  with a null character. xDL expects a C string.
+- `g_art` stays open for the life of the process, because LSPlant may resolve symbols later, not
+  only inside `Init`.
+- LSPlant's documentation says the hooker and resolvers must not call JNI or wait on ART threads.
+  Neither ShadowHook nor xDL does.
+- Use a `JNIEnv` from `JNI_OnLoad`, as above. LSPlant needs one without hidden API restrictions.
 
 On the Kotlin side, a hooker object holds the backup method and the value from the panel. The
 callback must be `public Object name(Object[] args)`; in Kotlin that is
@@ -633,8 +785,10 @@ callback must be `public Object name(Object[] args)`; in Kotlin that is
 ```kotlin
 object JavaHooks {
     init { System.loadLibrary("engine_bridge") }
+    @JvmStatic external fun isReady(): Boolean
     @JvmStatic external fun hook(target: Method, hooker: Any, callback: Method): Method?
     @JvmStatic external fun unhook(target: Method): Boolean
+    @JvmStatic external fun deoptimize(method: Method): Boolean
 }
 
 class GammaHooker {
@@ -663,7 +817,9 @@ exactly like the native examples.
 Notes:
 
 - ART may inline a short method into its callers, and then the hook is never reached from there.
-  `lsplant::Deoptimize` on the caller fixes that.
+  Call `JavaHooks.deoptimize(caller)` on those callers.
+- Report `JavaHooks.isReady()` as the capability: if it is false, mark the Java hook controls
+  `UNAVAILABLE` with a reason instead of letting requests fail one by one.
 - Calling the backup after `UnHook` is undefined behavior; clear it as shown.
 - LSPlant is LGPL 3.0. Linking it as a shared library from Maven is the usual setup; changes to
   LSPlant itself must be published under the same license.

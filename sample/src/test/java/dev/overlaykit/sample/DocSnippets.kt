@@ -251,8 +251,10 @@ private fun nativePanel(sdk: OverlaySdk) {
 
 // docs/native-integration.md, LSPlant
 private object JavaHooks {
+    @JvmStatic external fun isReady(): Boolean
     @JvmStatic external fun hook(target: Method, hooker: Any, callback: Method): Method?
     @JvmStatic external fun unhook(target: Method): Boolean
+    @JvmStatic external fun deoptimize(method: Method): Boolean
 }
 
 private class GammaHooker {
