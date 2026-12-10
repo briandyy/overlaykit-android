@@ -28,4 +28,7 @@ The ping returns text such as `0.1.0 (arm64-v8a)`. If the library cannot load, `
 
 ## Verified
 
-The Native engine workflow builds the AAR and checks the packaged files and JNI exports. Device and emulator runtime coverage is recorded separately from the build.
+- Local release builds passed for all four ABIs using `-PtargetAbi`. Each AAR contained the one requested `libbriandyy.so`. Linux `readelf` confirmed that each file exports `Java_dev_overlaykit_engine_NativeEngine_nativePing`.
+- A Java smoke test used the classes and shared libraries from those AARs. `isLoaded()` returned `true`, `loadError()` returned `null` and `nativePing()` returned the expected version and ABI on Android Runtime API 24 under QEMU. The test environment used compatibility shims for the runtime. Physical devices and other Android API levels are unverified.
+- A Java smoke test with an empty library path confirmed that a failed load leaves the class callable and reports an error.
+- The GitHub Actions x86 pilot was blocked before any build step by an account billing lock. GitHub-hosted build results and uploaded artifacts are unverified.

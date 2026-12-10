@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        abi: [x86]
+        abi: [arm64-v8a, armeabi-v7a, x86_64, x86]
     env:
       TARGET_ABI: ${{ matrix.abi }}
     steps:
