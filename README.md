@@ -143,5 +143,4 @@ only expose settings that its host app already offers.
 
 ## License
 
-No license has been chosen yet, so the code is not licensed for reuse. Open an issue if you
-want to use it.
+MIT. See [LICENSE](LICENSE).

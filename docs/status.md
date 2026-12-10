@@ -42,4 +42,3 @@ There is no emulator in the build environment, so the current UI has not been ru
   battery.
 - A TalkBack pass on a real device.
 - Right-to-left layout review.
-- A license. Until one is added, the code cannot be reused by others.
