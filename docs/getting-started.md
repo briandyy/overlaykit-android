@@ -2,10 +2,41 @@
 
 This guide takes you from an empty app to a panel floating over other apps.
 
-## 1. Add the module
+## 1. Add the library
 
-OverlayKit is not published to a Maven repository yet. Copy the `overlaykit` folder next to
-your app module and include it:
+### From JitPack
+
+[JitPack](https://jitpack.io) builds the library from a Git tag of this repository when the tag is
+first requested, then serves the result like any Maven repository.
+
+```kotlin
+// settings.gradle.kts
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        maven("https://jitpack.io")
+    }
+}
+```
+
+```kotlin
+// app/build.gradle.kts
+dependencies {
+    implementation("com.github.briandyy:overlaykit-android:v0.1.0")
+}
+```
+
+If Gradle cannot find that coordinate, use the per-module form JitPack also provides:
+`com.github.briandyy.overlaykit-android:overlaykit:v0.1.0`. The build log for a tag is at
+`https://jitpack.io/com/github/briandyy/overlaykit-android/v0.1.0/build.log`.
+
+What JitPack runs is in `jitpack.yml`: it publishes only the `overlaykit` module, without tests or
+the sample app.
+
+### As source
+
+Copy the `overlaykit` folder next to your app module and include it:
 
 ```kotlin
 // settings.gradle.kts
@@ -18,6 +49,8 @@ dependencies {
     implementation(project(":overlaykit"))
 }
 ```
+
+This is also the way to go if you want to change the library itself.
 
 The library declares the permissions it needs (`SYSTEM_ALERT_WINDOW`, `FOREGROUND_SERVICE`,
 `FOREGROUND_SERVICE_SPECIAL_USE`, `POST_NOTIFICATIONS`). The manifest merger adds them to your app.

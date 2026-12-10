@@ -33,7 +33,9 @@ There is no emulator in the build environment, so the current UI has not been ru
   are not avoided.
 - Search covers controls in the Main panel only.
 - The custom renderer API (`ComponentRegistry`) is not stable.
-- Not published to Maven. You include the module as source.
+- Published through JitPack only, not Maven Central. The JitPack build has been checked locally
+  (`publishReleasePublicationToMavenLocal`, then a separate app consuming the AAR), not yet on
+  JitPack's servers.
 
 ## Not started
 

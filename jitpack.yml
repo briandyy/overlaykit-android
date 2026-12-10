@@ -1,0 +1,8 @@
+# JitPack builds the library when someone first asks for a tag, on JitPack's servers.
+# Only the overlaykit module is published; the sample app and the tests are not built.
+jdk:
+  - openjdk17
+before_install:
+  - bash scripts/jitpack-sdk.sh
+install:
+  - ./gradlew :overlaykit:publishReleasePublicationToMavenLocal

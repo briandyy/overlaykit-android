@@ -1,5 +1,6 @@
 plugins {
     id("com.android.library")
+    `maven-publish`
 }
 
 android {
@@ -19,6 +20,36 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
         unitTests.isIncludeAndroidResources = true
+    }
+
+    publishing {
+        singleVariant("release") {
+            withSourcesJar()
+        }
+    }
+}
+
+// Published by JitPack from Git tags (see jitpack.yml and docs/getting-started.md).
+// JitPack sets VERSION to the tag being built; local builds use a placeholder.
+publishing {
+    publications {
+        register<MavenPublication>("release") {
+            groupId = "com.github.briandyy"
+            artifactId = "overlaykit"
+            version = System.getenv("VERSION") ?: "local"
+            afterEvaluate { from(components["release"]) }
+            pom {
+                name.set("OverlayKit")
+                description.set("Floating control panels for Android, built on WindowManager and plain Views.")
+                url.set("https://github.com/briandyy/overlaykit-android")
+                licenses {
+                    license {
+                        name.set("MIT")
+                        url.set("https://github.com/briandyy/overlaykit-android/blob/main/LICENSE")
+                    }
+                }
+            }
+        }
     }
 }
 

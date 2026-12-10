@@ -57,15 +57,26 @@ changes, or disconnect it, and watch each row report what happened.
 
 ## Use it in your app
 
-Copy the `overlaykit` module into your project and add it as a dependency:
+Add the JitPack repository and the dependency. JitPack builds the library from this repository's
+Git tags the first time someone asks for a version:
 
 ```kotlin
 // settings.gradle.kts
-include(":overlaykit")
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        maven("https://jitpack.io")
+    }
+}
 
 // app/build.gradle.kts
-dependencies { implementation(project(":overlaykit")) }
+dependencies { implementation("com.github.briandyy:overlaykit-android:v0.1.0") }
 ```
+
+The first request for a new tag can take a few minutes while JitPack builds it. You can also copy
+the `overlaykit` folder into your project and use `implementation(project(":overlaykit"))`; see
+[docs/getting-started.md](docs/getting-started.md).
 
 The panel lives in a foreground service. Subclass `OverlayHostService` and describe your controls:
 

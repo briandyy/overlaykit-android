@@ -24,4 +24,14 @@ The APK is signed with a debug key. It is meant for trying the library, not for 
 
 See [docs/status.md](https://github.com/briandyy/overlaykit-android/blob/main/docs/status.md).
 In short: verified with unit tests and rendered screenshots plus manual use on one phone, not on a
-range of devices; not published to Maven yet.
+range of devices.
+
+## Use it in your app
+
+```kotlin
+// settings.gradle.kts, inside dependencyResolutionManagement.repositories
+maven("https://jitpack.io")
+
+// app/build.gradle.kts
+implementation("com.github.briandyy:overlaykit-android:v0.1.0")
+```
