@@ -16,3 +16,12 @@
 - `sample/src/test/.../DocSnippets.kt` holds the code from README.md and docs/. If you change the
   public API, update both.
 - Writing style for docs: plain sentences, concrete examples, no marketing words, no emoji.
+
+## Temporary test gate
+
+GitHub Actions is disabled until the account billing lock is cleared. The
+workflow definitions are in `.github/workflows-disabled/`.
+
+Work is complete when `./gradlew test` and `bash scripts/engine-verify.sh` both
+exit 0 in the sandbox and the verification bundle produced by
+`bash scripts/engine-bundle.sh` is committed to the working branch.

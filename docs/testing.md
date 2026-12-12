@@ -1,18 +1,23 @@
 # Testing
 
-On GitHub, the same checks can be started by hand from the Actions tab (workflow
-"Build and test", button "Run workflow"). It never runs automatically. Test reports, the rendered
-screenshots and the APKs are kept as downloads for 7 days.
+GitHub Actions is disabled until the account billing lock is cleared. Its
+workflow files are archived in `.github/workflows-disabled/`. The README there
+records the reactivation steps.
 
-Releases work the same way: Actions tab, workflow "Release", enter a version such as `0.1.0`. It
-runs the tests, builds the demo APK, creates the tag `v0.1.0` and publishes a release with the APK
-and the text from `.github/RELEASE_NOTES.md`. Edit that file before each release.
+During the pause, work is complete when these two checks exit 0 in the sandbox
+and the verification ZIP is committed to the working branch.
 
 ```bash
-./gradlew :overlaykit:testDebugUnitTest :sample:testDebugUnitTest
-./gradlew lintDebug
-./gradlew :sample:assembleRelease
+./gradlew test
+bash scripts/engine-verify.sh
+bash scripts/engine-bundle.sh
 ```
+
+The engine verifier requires Bash, the Android build toolchain for this project,
+`unzip`, GNU `readelf`, and `sha256sum`. The bundle script also requires `zip`.
+Run the verifier before bundling. It extracts the four shared libraries from the
+release AAR and checks them against the release APK. The bundle script checks
+the manifest and writes `dist/engine-step-1.zip`.
 
 ## Unit tests (`overlaykit/src/test/.../core`)
 
