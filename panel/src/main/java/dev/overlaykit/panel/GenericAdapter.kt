@@ -30,11 +30,14 @@ internal class GenericAdapter(private val features: List<Feature>) : EngineAdapt
     }
 
     override fun capabilities(): Map<String, Capability> = features.associate { feature ->
-        feature.id to if (feature.address != 0L) {
-            Capability(Availability.AVAILABLE)
-        } else {
-            val hint = feature.rva?.let { "0x" + it.toString(16) } ?: feature.symbol.ifEmpty { Profile.lib }
-            Capability(Availability.UNAVAILABLE, "unresolved: $hint")
+        feature.id to when {
+            feature.type == "hook" && !NativeEngine.nativeHookAvailable() ->
+                Capability(Availability.UNAVAILABLE, "hook backend unavailable")
+            feature.address != 0L -> Capability(Availability.AVAILABLE)
+            else -> {
+                val hint = feature.rva?.let { "0x" + it.toString(16) } ?: feature.symbol.ifEmpty { Profile.lib }
+                Capability(Availability.UNAVAILABLE, "unresolved: $hint")
+            }
         }
     }
 
@@ -44,6 +47,7 @@ internal class GenericAdapter(private val features: List<Feature>) : EngineAdapt
             when (feature.type) {
                 "button" -> Unit
                 "toggle" -> values[feature.id] = NativeEngine.nativePatchState(feature.id) == NativeEngine.OK
+                "hook" -> values[feature.id] = NativeEngine.nativeHookCount(feature.id) >= 0
                 "text" -> values[feature.id] = lastValue[feature.id] as? String ?: feature.text
                 else -> values[feature.id] = ((lastValue[feature.id] as? Number) ?: feature.value).toDouble()
             }
@@ -60,6 +64,9 @@ internal class GenericAdapter(private val features: List<Feature>) : EngineAdapt
             feature.type == "toggle" ->
                 if (request.value == true) apply(feature, feature.value)
                 else NativeEngine.nativePatchRevert(feature.id)
+            feature.type == "hook" ->
+                if (request.value == true) installHook(feature)
+                else NativeEngine.nativeHookRemove(feature.id)
             feature.type == "text" -> apply(feature, request.value?.toString() ?: "")
             else -> {
                 val target = (request.value as? Number) ?: return respond(request, NativeEngine.INVALID_INPUT, null)
@@ -68,7 +75,7 @@ internal class GenericAdapter(private val features: List<Feature>) : EngineAdapt
         }
         if (status == NativeEngine.OK && feature != null) {
             val stored: Any? = when (feature.type) {
-                "toggle" -> true
+                "toggle", "hook" -> true
                 "text" -> request.value?.toString()
                 "number" -> (request.value as? Number)
                 else -> null
@@ -78,6 +85,7 @@ internal class GenericAdapter(private val features: List<Feature>) : EngineAdapt
         val confirmed: Any? = feature?.let {
             when (it.type) {
                 "toggle" -> NativeEngine.nativePatchState(it.id) == NativeEngine.OK
+                "hook" -> NativeEngine.nativeHookCount(it.id) >= 0
                 "text" -> lastValue[it.id] as? String ?: it.text
                 "number" -> ((lastValue[it.id] as? Number) ?: it.value).toDouble()
                 else -> null
@@ -101,6 +109,16 @@ internal class GenericAdapter(private val features: List<Feature>) : EngineAdapt
                 confirmedValue = confirmed,
                 error = if (status == NativeEngine.OK) null else NativeEngine.nativeStatusName(status),
             )
+        )
+    }
+
+    /** Installs a hook. The engine takes module+rva, so a symbol feature is converted back. */
+    private fun installHook(feature: Feature): Int {
+        if (feature.address == 0L) return NativeEngine.UNAVAILABLE
+        val rva = feature.rva ?: (feature.address - NativeEngine.nativeModuleBase(Profile.lib))
+        if (rva <= 0L) return NativeEngine.UNAVAILABLE
+        return NativeEngine.nativeHookInstall(
+            feature.id, Profile.lib, rva, feature.mode, feature.value.toLong(), feature.size,
         )
     }
 
