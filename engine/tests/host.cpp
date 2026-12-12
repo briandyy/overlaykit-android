@@ -1,4 +1,5 @@
 #include "core/elf.h"
+#include "core/hook.h"
 #include "core/operations.h"
 #include "platform/module.h"
 
@@ -107,6 +108,57 @@ int main(int argc, char** argv) {
     const auto masked = scanPattern(file, match.offset, pattern.size(), wrong, wildcard);
     test("wildcard mask matches the ignored byte",
          masked.status == Match::Status::found && masked.offset == match.offset);
+
+    test("hook mode names parse and round-trip",
+         parseHookMode("count") == HookMode::count && parseHookMode("return") == HookMode::force_return &&
+         parseHookMode("block") == HookMode::block && !parseHookMode("") && !parseHookMode("nope") &&
+         std::string(hookModeName(HookMode::force_return)) == "return");
+
+    test("hook widths accept only 1, 4 and 8",
+         validHookWidth(1) && validHookWidth(4) && validHookWidth(8) && !validHookWidth(0) &&
+         !validHookWidth(2) && !validHookWidth(16));
+
+    test("return values are truncated to the declared width",
+         maskToWidth(0x1234, 1) == 0x34 && maskToWidth(0x1234567890, 4) == 0x34567890 &&
+         maskToWidth(0x1234567890, 8) == 0x1234567890);
+
+    {
+        Hooks local;
+        HookSpec spec;
+        spec.id = "autopilot";
+        spec.module = "libil2cpp.so";
+        spec.rva = 0x18D1378;
+        spec.mode = HookMode::force_return;
+        spec.value = 1;
+        spec.width = 1;
+
+        test("a valid hook spec registers", local.add(spec) == HookStatus::ok && local.size() == 1);
+        test("duplicate ids are rejected", local.add(spec) == HookStatus::duplicate_id);
+
+        HookSpec missing = spec;
+        missing.id = "missing";
+        missing.rva = 0;
+        test("empty ids, modules and zero rva are rejected",
+             local.add(missing) == HookStatus::invalid_input && local.add(HookSpec{}) == HookStatus::invalid_input);
+
+        HookSpec wide = spec;
+        wide.id = "wide";
+        wide.width = 3;
+        test("an unsupported width is rejected", local.add(wide) == HookStatus::invalid_input);
+
+        test("installing binds the stub", local.markInstalled("autopilot", &local) == HookStatus::ok &&
+                                             local.byStub(&local) != nullptr &&
+                                             local.byStub(&local)->value == 1);
+        local.noteCall("autopilot");
+        local.noteCall("autopilot");
+        test("calls are counted per id", local.calls("autopilot") == 2 && local.calls("nope") == -1);
+        local.resetCalls();
+        test("counters reset", local.calls("autopilot") == 0);
+
+        test("unknown ids report unknown_id", local.remove("nope") == HookStatus::unknown_id);
+        test("removing drops the stub mapping", local.remove("autopilot") == HookStatus::ok &&
+                                                    local.size() == 0 && local.byStub(&local) == nullptr);
+    }
 
     dlclose(fixture);
     return failures != 0;
