@@ -74,7 +74,7 @@ Bentuknya:
   "title": "Menu",
   "target": { "lib": "libil2cpp.so" },
   "features": [
-    { "id": "god", "label": "God Mode", "type": "toggle", "symbol": "Player_Health", "value": 9999 },
+    { "id": "god", "label": "God Mode", "type": "toggle", "rva": "0x9A7FA80", "value": 9999 },
     { "id": "hp",  "label": "Set HP",   "type": "number", "symbol": "Player_Health", "min": 0, "max": 99999, "value": 100 }
   ]
 }
@@ -86,10 +86,31 @@ Bentuknya:
 | `target.lib` | Nama library sasaran |
 | `features[].id` | Nama unik, juga jadi id patch |
 | `features[].label` | Teks yang tampil |
-| `features[].type` | `toggle` atau `number` |
+| `features[].type` | `toggle`, `number`, `text`, atau `button` |
+| `features[].format` | `int` (bawaan), `bool`, `float`, `double`, `string` |
+| `features[].size` | Panjang tulis. Bawaan: toggle 1, text 32, lainnya 4 |
 | `features[].symbol` | Simbol dinamis sasaran |
+| `features[].rva` | Offset manual dari dasar library, mis. `"0x9A7FA80"` |
 | `features[].value` | Nilai saat toggle ON |
-| `features[].size` | Panjang tulis, bawaan 4 |
+| `features[].text` | Isi awal untuk `text` |
+
+`rva` didahulukan daripada `symbol`. Pakai `rva` kalau game tidak punya simbol
+(di-strip). Angka itu **relatif terhadap dasar library**, bukan alamat absolut —
+persis angka yang keluar dari dumper seperti Il2CppDumper.
+
+### Contoh tiap tipe
+
+```json
+{ "id": "god",   "label": "God Mode", "type": "toggle", "rva": "0x9A7FA80", "value": 9999 }
+{ "id": "speed", "label": "Speed",    "type": "number", "format": "float",  "rva": "0x9A7FB00", "value": 2 }
+{ "id": "gold",  "label": "Gold",     "type": "number", "format": "double", "rva": "0x9A7FB08", "value": 5000 }
+{ "id": "nick",  "label": "Nickname", "type": "text",   "size": 32, "rva": "0x9A7FC00", "text": "briandyy" }
+{ "id": "coins", "label": "Give 1k",  "type": "button", "rva": "0x9A7FD00" }
+```
+
+- `float`/`double` menulis 4/8 byte IEEE little-endian.
+- `string` menulis UTF-8 ke buffer tetap sepanjang `size`, diakhiri nol.
+- `button` memanggil fungsi tanpa argumen di alamat itu (fungsi `void()`).
 
 Setelah mengubah JSON, **tutup dan buka lagi panelnya** supaya terbaca ulang.
 
@@ -98,12 +119,7 @@ Setelah mengubah JSON, **tutup dan buka lagi panelnya** supaya terbaca ulang.
 ## Membaca status
 
 Judul panel menunjukkan jumlah kontrol atau jumlah yang gagal di-resolve.
-Kalau ada `unresolved`, periksa `symbol` dan pastikan library-nya memang punya
-simbol itu:
-
-```bash
-readelf --dyn-syms -W lib/arm64-v8a/libil2cpp.so | grep NamaSimbol
-```
+Kalau ada `unresolved`, periksa `symbol`/`rva` dan pastikan alamatnya benar.
 
 Saat fitur ditekan, barisnya menampilkan status:
 
@@ -113,13 +129,15 @@ Saat fitur ditekan, barisnya menampilkan status:
 | `mismatch` | alamat bergeser |
 | `read_failed` | tidak bisa dibaca |
 | `write_failed` | halaman dilindungi |
-| `unresolved` | simbol tidak ketemu |
+| `unresolved` | simbol/offset tidak ketemu |
 
 ---
 
 ## Batasan
 
 - **ARM saja**, tanpa x86.
-- Hanya **toggle** dan **angka**. Fitur khusus (autopilot, hook) perlu adapter sendiri.
-- Hanya **simbol dinamis**. Game yang di-strip butuh resolver RVA lebih dulu.
+- Hanya `toggle`, `number`, `text`, `button`.
+- `string` hanya untuk buffer tetap (array `char`), belum untuk pointer `char*`.
+- `button` memanggil fungsi tanpa argumen dan berjalan di thread UI.
+- Hanya simbol dinamis atau offset manual. Alamat absolut berubah tiap proses.
 - Panel hidup di proses game, jadi game harus memanggil `PanelLauncher.start`.

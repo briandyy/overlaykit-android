@@ -121,6 +121,15 @@ Java_dev_overlaykit_engine_NativeEngine_patchApplyNative(JNIEnv* env, jclass, js
 }
 
 extern "C" JNIEXPORT jint JNICALL
+Java_dev_overlaykit_engine_NativeEngine_callNative(JNIEnv*, jclass, jlong address) {
+    if (address == 0) return 1;
+    using Fn = std::int32_t (*)();
+    auto fn = reinterpret_cast<Fn>(static_cast<std::uintptr_t>(address));
+    fn();
+    return 0;
+}
+
+extern "C" JNIEXPORT jint JNICALL
 Java_dev_overlaykit_engine_NativeEngine_patchRevertNative(JNIEnv* env, jclass, jstring id) {
     return withId(env, id, [](Bridge& session, const std::string& key) { return session.patches.revert(key); });
 }
