@@ -7,6 +7,7 @@
       "label": "God Mode",
       "type": "toggle",
       "symbol": "Player_Health",
+      "rva": "0x9A7FA80",
       "value": 9999
     },
     {
