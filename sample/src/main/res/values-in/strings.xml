@@ -82,6 +82,8 @@
     <string name="row_overlay_perm">Tampil di atas aplikasi lain</string>
     <string name="row_notifications">Notifikasi</string>
     <string name="row_service">Layanan overlay</string>
+    <string name="row_native_engine">Engine native</string>
+    <string name="val_engine_unavailable">Gagal dimuat: %1$s</string>
     <string name="btn_grant">Izinkan</string>
     <string name="btn_allow">Izinkan</string>
     <string name="val_allowed">Diizinkan</string>

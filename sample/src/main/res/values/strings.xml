@@ -82,6 +82,8 @@
     <string name="row_overlay_perm">Display over other apps</string>
     <string name="row_notifications">Notifications</string>
     <string name="row_service">Overlay service</string>
+    <string name="row_native_engine">Native engine</string>
+    <string name="val_engine_unavailable">Load failed: %1$s</string>
     <string name="btn_grant">Grant</string>
     <string name="btn_allow">Allow</string>
     <string name="val_allowed">Allowed</string>

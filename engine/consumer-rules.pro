@@ -1,3 +1,3 @@
--keepclasseswithmembernames class dev.overlaykit.engine.NativeEngine {
-    public static native java.lang.String nativePing();
+-keepclasseswithmembers,allowoptimization class dev.overlaykit.engine.NativeEngine {
+    private static native java.lang.String pingNative();
 }
