@@ -28,7 +28,34 @@ LiveMemory remains an incomplete declaration.
 | 10 | internal_error |
 
 Codes 0 through 8 follow core PatchStatus. The Java wrapper returns 9 when the
-library cannot load. Code 10 covers contained JNI or native failures.
+library cannot load. Code 10 covers contained JNI or native failures. Code 11 is
+a failed hook install.
+
+## Hooks
+
+`nativeHookInstall(id, module, rva, mode, value, width)` hooks `module` at `rva`
+and returns a status code. The address is the module base plus the same `rva`
+number an IL2CPP dumper prints, so a stripped library works without symbols.
+
+Every mode skips the original function, which means one handler serves any
+signature and the caller's registers never need forwarding.
+
+| mode | Effect |
+|---|---|
+| `count` | counts calls, returns 0 |
+| `return` | counts calls, returns `value` |
+| `block` | counts calls, returns 0 and ignores `value` |
+
+`width` is 1, 4 or 8 and truncates the returned value; use 1 for booleans and 4
+for an `int` return. Only integer returns are forced. A float or double return
+still gets a clean 0 in `x0` but not a meaningful value.
+
+`nativeHookRemove(id)` unhooks and forgets the entry. `nativeHookCount(id)`
+returns the call count, or -1 for an unknown id. `nativeHookReset()` zeroes every
+counter. `nativeHookAvailable()` is false on x86 and when the library is missing.
+
+Hooks live in the engine process only. They are gone after the process dies and
+are not persisted anywhere.
 
 ## Test target
 
