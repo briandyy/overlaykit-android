@@ -25,3 +25,6 @@ workflow definitions are in `.github/workflows-disabled/`.
 Work is complete when `./gradlew test` and `bash scripts/engine-verify.sh` both
 exit 0 in the sandbox and the verification bundle produced by
 `bash scripts/engine-bundle.sh` is committed to the working branch.
+
+For engine changes, the temporary test gate also requires
+`bash scripts/engine-host-test.sh` to exit 0.

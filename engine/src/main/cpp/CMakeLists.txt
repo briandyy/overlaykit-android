@@ -1,7 +1,26 @@
 cmake_minimum_required(VERSION 3.22.1)
 project(briandyy VERSION 0.1.0 LANGUAGES CXX)
 
-add_library(briandyy SHARED native_ping.cpp)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+option(ENGINE_HOST_TESTS "Build the Linux host fixture and tests" OFF)
+
+set(core_sources core/memory.cpp core/operations.cpp core/elf.cpp platform/module.cpp)
+if(ENGINE_HOST_TESTS)
+    if(ANDROID OR NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        message(FATAL_ERROR "ENGINE_HOST_TESTS requires a Linux host build")
+    endif()
+    add_library(engine_fixture SHARED ../../../tests/target/fixture.cpp)
+    add_executable(engine_host_tests ../../../tests/host.cpp ${core_sources})
+    target_include_directories(engine_host_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(engine_host_tests PRIVATE ${CMAKE_DL_LIBS})
+    enable_testing()
+    add_test(NAME engine_host_tests COMMAND engine_host_tests $<TARGET_FILE:engine_fixture>)
+    return()
+endif()
+
+add_library(briandyy SHARED native_ping.cpp ${core_sources})
+target_link_libraries(briandyy PRIVATE ${CMAKE_DL_LIBS})
 set_target_properties(briandyy PROPERTIES
     OUTPUT_NAME briandyy
     CXX_VISIBILITY_PRESET hidden
