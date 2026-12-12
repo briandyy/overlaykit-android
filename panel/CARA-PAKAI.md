@@ -101,13 +101,14 @@ Bentuknya:
 | `target.lib` | Nama library sasaran |
 | `features[].id` | Nama unik, juga jadi id patch |
 | `features[].label` | Teks yang tampil |
-| `features[].type` | `toggle`, `number`, `text`, atau `button` |
+| `features[].type` | `toggle`, `number`, `text`, `button`, atau `hook` |
 | `features[].format` | `int` (bawaan), `bool`, `float`, `double`, `string` |
-| `features[].size` | Panjang tulis. Bawaan: toggle 1, text 32, lainnya 4 |
+| `features[].size` | Panjang tulis. Bawaan: toggle/hook 1, text 32, lainnya 4 |
 | `features[].symbol` | Simbol dinamis sasaran |
 | `features[].rva` | Offset manual dari dasar library, mis. `"0x9A7FA80"` |
-| `features[].value` | Nilai saat toggle ON |
+| `features[].value` | Nilai saat toggle ON, atau nilai balik untuk `hook` |
 | `features[].text` | Isi awal untuk `text` |
+| `features[].mode` | Khusus `hook`: `return`, `block`, atau `count` |
 
 `rva` didahulukan daripada `symbol`. Pakai `rva` kalau game tidak punya simbol
 (di-strip). Angka itu **relatif terhadap dasar library**, bukan alamat absolut —
@@ -121,6 +122,7 @@ persis angka yang keluar dari dumper seperti Il2CppDumper.
 { "id": "gold",  "label": "Gold",     "type": "number", "format": "double", "rva": "0x9A7FB08", "value": 5000 }
 { "id": "nick",  "label": "Nickname", "type": "text",   "size": 32, "rva": "0x9A7FC00", "text": "briandyy" }
 { "id": "coins", "label": "Give 1k",  "type": "button", "rva": "0x9A7FD00" }
+{ "id": "vip",   "label": "VIP",      "type": "hook", "mode": "return", "value": 1, "size": 1, "rva": "0x18D5480" }
 ```
 
 - `float`/`double` menulis 4/8 byte IEEE little-endian.
@@ -128,6 +130,28 @@ persis angka yang keluar dari dumper seperti Il2CppDumper.
 - `button` memanggil fungsi tanpa argumen di alamat itu (fungsi `void()`).
 
 Setelah mengubah JSON, **tutup dan buka lagi panelnya** supaya terbaca ulang.
+
+---
+
+## Hook
+
+`toggle` dan `number` menulis data. Kalau sasarannya **kode**, atau nilainya
+dihitung ulang tiap frame, pakai `type: "hook"`. Hook melewati fungsi asli dan
+mengembalikan nilai yang kamu tentukan. Fitur ini tampil sebagai toggle:
+nyalakan = hook terpasang, matikan = dilepas.
+
+| `mode` | Akibat |
+|---|---|
+| `return` | mengembalikan `value` |
+| `block` | mengembalikan 0 |
+| `count` | hanya menghitung panggilan |
+
+`size` adalah lebar nilai balik: `1` untuk fungsi `bool`, `4` untuk `int`,
+`8` untuk pointer atau `long`. Contoh sasaran yang cocok: `IsVip`, `IsPremium`,
+`HasUnlocked`, `CanAfford`, getter jumlah.
+
+Yang belum didukung: nilai balik `float`/`double`, dan fungsi asli tidak pernah
+dijalankan (jadi hook selalu menggantikan, bukan membungkus).
 
 ---
 
@@ -151,8 +175,9 @@ Saat fitur ditekan, barisnya menampilkan status:
 ## Batasan
 
 - **ARM saja** (arm64-v8a dan armeabi-v7a), tanpa x86.
-- Hanya `toggle`, `number`, `text`, `button`.
+- Hanya `toggle`, `number`, `text`, `button`, `hook`.
 - `string` hanya untuk buffer tetap (array `char`), belum untuk pointer `char*`.
 - `button` memanggil fungsi tanpa argumen dan berjalan di thread UI.
+- Hook hanya untuk nilai balik bilangan bulat; `float`/`double` belum.
 - Hanya simbol dinamis atau offset manual. Alamat absolut berubah tiap proses.
 - Panel hidup di proses game, jadi game harus memanggil `PanelLauncher.start`.
