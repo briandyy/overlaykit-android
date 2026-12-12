@@ -51,6 +51,7 @@ public final class NativeEngine {
     public static final int WRITE_FAILED = 8;
     public static final int UNAVAILABLE = 9;
     public static final int INTERNAL_ERROR = 10;
+    public static final int INSTALL_FAILED = 11;
 
     public static long nativeModuleBase(String moduleName) {
         return isLoaded() ? moduleBaseNative(moduleName) : 0;
@@ -88,8 +89,42 @@ public final class NativeEngine {
     private static native long moduleBaseNative(String moduleName);
     private static native byte[] readNative(long address, int length);
     private static native int patchApplyNative(String id, long address, byte[] expected, byte[] replacement);
-    private static native int callNative(long address);
     private static native int patchRevertNative(String id);
+    private static native int callNative(long address);
     private static native int patchStateNative(String id);
     private static native String statusNameNative(int status);
+
+    /** Whether this ABI has a hooking backend. False on x86 and when the library is missing. */
+    public static boolean nativeHookAvailable() {
+        return isLoaded() && hookAvailableNative();
+    }
+
+    /**
+     * Hooks module+rva and returns a status code. The original function is skipped.
+     * mode is "count", "return" or "block"; value is the return value for "return".
+     */
+    public static int nativeHookInstall(String id, String module, long rva, String mode, long value,
+                                        int width) {
+        return isLoaded() ? hookInstallNative(id, module, rva, mode, value, width) : UNAVAILABLE;
+    }
+
+    public static int nativeHookRemove(String id) {
+        return isLoaded() ? hookRemoveNative(id) : UNAVAILABLE;
+    }
+
+    /** Calls seen by one hook, or -1 when the id is unknown or the library is missing. */
+    public static long nativeHookCount(String id) {
+        return isLoaded() ? hookCountNative(id) : -1L;
+    }
+
+    public static void nativeHookReset() {
+        if (isLoaded()) hookResetNative();
+    }
+
+    private static native boolean hookAvailableNative();
+    private static native int hookInstallNative(String id, String module, long rva, String mode,
+                                                long value, int width);
+    private static native int hookRemoveNative(String id);
+    private static native long hookCountNative(String id);
+    private static native void hookResetNative();
 }
