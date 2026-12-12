@@ -55,4 +55,9 @@ PatchStatus Patches::revert(const std::string& id) {
     entries_.erase(entry);
     return PatchStatus::ok;
 }
+
+PatchStatus Patches::state(const std::string& id) const {
+    if (id.empty()) return PatchStatus::invalid_input;
+    return entries_.count(id) ? PatchStatus::ok : PatchStatus::unknown_id;
+}
 }

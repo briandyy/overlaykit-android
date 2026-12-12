@@ -28,3 +28,6 @@ exit 0 in the sandbox and the verification bundle produced by
 
 For engine changes, the temporary test gate also requires
 `bash scripts/engine-host-test.sh` to exit 0.
+
+The JNI bridge gate also requires `bash scripts/engine-jni-test.sh` and
+`./gradlew :test-target:assembleDebug` to exit 0.

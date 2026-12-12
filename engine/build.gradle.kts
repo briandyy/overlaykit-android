@@ -22,6 +22,15 @@ android {
         }
     }
 
+    buildTypes {
+        debug {
+            externalNativeBuild.cmake.arguments.add("-DENGINE_FIXTURE_ACCESSORS=ON")
+        }
+        release {
+            externalNativeBuild.cmake.arguments.add("-DENGINE_FIXTURE_ACCESSORS=OFF")
+        }
+    }
+
     externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")
