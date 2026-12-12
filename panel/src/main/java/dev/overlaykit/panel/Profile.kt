@@ -10,13 +10,25 @@ data class Feature(
     val label: String,
     val type: String,
     val symbol: String,
+    val rva: Long?,
+    val format: String,
     val value: Int,
     val min: Int,
     val max: Int,
     val size: Int,
+    val text: String,
 ) {
     @Volatile
     var address: Long = 0L
+}
+
+private fun parseRva(raw: String): Long? {
+    val text = raw.trim()
+    if (text.isEmpty()) return null
+    return runCatching {
+        if (text.startsWith("0x", ignoreCase = true)) text.substring(2).toLong(16)
+        else text.toLong()
+    }.getOrNull()
 }
 
 /**
@@ -66,16 +78,21 @@ object Profile {
             val id = item.optString("id")
             if (id.isEmpty()) continue
             val type = item.optString("type", "toggle")
-            if (type != "toggle" && type != "number") continue
+            if (type !in TYPES) continue
+            val format = item.optString("format", defaultFormat(type))
+            val size = item.optInt("size", defaultSize(type, format)).coerceIn(1, 256)
             parsed += Feature(
                 id = id,
                 label = item.optString("label", id),
                 type = type,
                 symbol = item.optString("symbol"),
+                rva = parseRva(item.optString("rva")),
+                format = format,
                 value = item.optInt("value", 1),
-                min = item.optInt("min", 0),
-                max = item.optInt("max", 999999),
-                size = item.optInt("size", 4).coerceIn(1, 8),
+                min = item.optInt("min", Int.MIN_VALUE),
+                max = item.optInt("max", Int.MAX_VALUE),
+                size = size,
+                text = item.optString("text"),
             )
         }
         features = parsed
@@ -86,13 +103,31 @@ object Profile {
         return true
     }
 
+    private fun defaultFormat(type: String) = when (type) {
+        "text" -> "string"
+        "toggle" -> "bool"
+        else -> "int"
+    }
+
+    private fun defaultSize(type: String, format: String) = when {
+        type == "toggle" || format == "bool" -> 1
+        type == "text" -> 32
+        format == "double" -> 8
+        format == "float" -> 4
+        else -> 4
+    }
+
+    private val TYPES = setOf("toggle", "number", "text", "button")
+
     private const val SAMPLE = """
 {
   "title": "Menu",
   "target": { "lib": "libil2cpp.so" },
   "features": [
-    { "id": "god", "label": "God Mode", "type": "toggle", "symbol": "Player_Health", "value": 9999 },
-    { "id": "hp", "label": "Set HP", "type": "number", "symbol": "Player_Health", "min": 0, "max": 99999, "value": 100 }
+    { "id": "god", "label": "God Mode", "type": "toggle", "rva": "0x9A7FA80", "value": 9999 },
+    { "id": "speed", "label": "Speed", "type": "number", "format": "float", "rva": "0x9A7FB00", "value": 2 },
+    { "id": "nick", "label": "Nickname", "type": "text", "size": 32, "rva": "0x9A7FC00", "text": "briandyy" },
+    { "id": "coins", "label": "Give coins", "type": "button", "rva": "0x9A7FD00" }
   ]
 }
 """

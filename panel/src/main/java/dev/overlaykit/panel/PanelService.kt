@@ -13,11 +13,13 @@ class PanelService : OverlayHostService() {
         val ready = Profile.load(this)
         val lib = Profile.lib
         if (ready && lib.isNotEmpty()) {
+            // One base per session: rva features are base + offset, symbol features use dlsym.
+            val base = NativeEngine.nativeModuleBase(lib)
             for (feature in Profile.features) {
-                feature.address = NativeEngine.resolveSymbol(
-                    lib,
-                    feature.symbol.ifEmpty { feature.id },
-                )
+                feature.address = when {
+                    feature.rva != null -> if (base != 0L) base + feature.rva else 0L
+                    else -> NativeEngine.resolveSymbol(lib, feature.symbol.ifEmpty { feature.id })
+                }
             }
         }
         return GenericAdapter(Profile.features).also { adapter = it }
@@ -34,6 +36,12 @@ class PanelService : OverlayHostService() {
         val section = panel.tab("all", "Controls").section("features", Profile.title)
         for (feature in Profile.features) {
             when (feature.type) {
+                "button" -> section.button(feature.id, feature.label) { adapter?.press(feature) }
+                "text" -> section.textInput(
+                    feature.id, feature.label,
+                    default = feature.text,
+                    maxLength = (feature.size - 1).coerceAtLeast(1),
+                )
                 "toggle" -> section.toggle(feature.id, feature.label, default = false)
                 else -> section.numberInput(
                     feature.id, feature.label,
