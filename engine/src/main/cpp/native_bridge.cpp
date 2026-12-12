@@ -84,6 +84,21 @@ Java_dev_overlaykit_engine_NativeEngine_moduleBaseNative(JNIEnv* env, jclass, js
     });
 }
 
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_dev_overlaykit_engine_NativeEngine_readNative(JNIEnv* env, jclass, jlong address, jint length) {
+    return guarded(env, static_cast<jbyteArray>(nullptr), [&]() -> jbyteArray {
+        if (length <= 0) return nullptr;
+        auto& session = bridge();
+        std::lock_guard<std::mutex> lock(session.mutex);
+        Bytes buffer(static_cast<std::size_t>(length));
+        if (!session.memory.read(static_cast<std::size_t>(address), buffer)) return nullptr;
+        jbyteArray out = env->NewByteArray(length);
+        if (out == nullptr) return nullptr;
+        env->SetByteArrayRegion(out, 0, length, reinterpret_cast<const jbyte*>(buffer.data()));
+        return out;
+    });
+}
+
 extern "C" JNIEXPORT jint JNICALL
 Java_dev_overlaykit_engine_NativeEngine_patchApplyNative(JNIEnv* env, jclass, jstring id,
                                                         jlong address, jbyteArray expected,

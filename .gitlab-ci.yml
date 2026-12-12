@@ -13,7 +13,7 @@ build:
   timeout: 90m
   script:
     - apt-get update -qq
-    - apt-get install -y -qq openjdk-17-jdk-headless unzip curl python3 binutils > /dev/null
+    - apt-get install -y -qq openjdk-17-jdk-headless unzip zip curl python3 binutils > /dev/null
     - cp ci/live_memory.h engine/src/main/cpp/platform/live_memory.h
     - cp ci/live_memory.cpp engine/src/main/cpp/platform/live_memory.cpp
     - python3 ci/patch.py
@@ -23,16 +23,26 @@ build:
     - mv "$ANDROID_SDK_ROOT/cmdline-tools/cmdline-tools" "$ANDROID_SDK_ROOT/cmdline-tools/latest"
     - (yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null) || true
     - $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.3.13750724" > /dev/null
-    - ./gradlew :engine:assembleRelease :test-target:assembleDebug --no-daemon --stacktrace
-    - mkdir -p out
+    - ./gradlew :engine:assembleRelease :panel:assembleDebug :test-target:assembleDebug --no-daemon --stacktrace
+    - mkdir -p out out/dexraw pack
     - find . -name libbriandyy.so -path "*arm64-v8a*" -exec cp {} out/libbriandyy-arm64-v8a.so \;
     - base64 -w0 out/libbriandyy-arm64-v8a.so > out/libbriandyy-arm64-v8a.so.b64
+    - find . -name libshadowhook.so -path "*arm64-v8a*" -exec cp {} out/libshadowhook-arm64-v8a.so \;
     - find test-target/build/outputs/apk -name "*.apk" -exec cp {} out/test-target.apk \;
+    - unzip -o -j panel/build/outputs/apk/debug/panel-debug.apk "classes*.dex" -d out/dexraw
+    - i=1; for f in out/dexraw/classes*.dex; do cp "$f" "out/panel-$i.dex"; i=$((i+1)); done
+    - cp panel/CARA-PAKAI.md out/CARA-PAKAI.md
+    - cp panel/profile-contoh.json out/profile-contoh.json
+    - rm -rf out/dexraw
+    - cp out/libbriandyy-arm64-v8a.so out/libshadowhook-arm64-v8a.so out/panel-*.dex out/CARA-PAKAI.md out/profile-contoh.json pack/
+    - cp out/test-target.apk pack/demo-test-target.apk
+    - cd pack && zip -q -r ../out/mod-menu-briandyy.zip . && cd ..
+    - rm -rf pack
     - ls -la out
+    - echo "=== zip contents ==="
+    - unzip -l out/mod-menu-briandyy.zip
     - echo "=== libtarget.so dynamic symbols ==="
     - find . -name libtarget.so -path "*arm64-v8a*" -print -exec readelf --dyn-syms -W {} \;
-    - echo "=== libbriandyy resolve export ==="
-    - readelf --dyn-syms -W out/libbriandyy-arm64-v8a.so | grep -iE "resolveSymbol|hook" || true
   artifacts:
     when: always
     expire_in: 1 week
