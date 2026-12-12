@@ -15,7 +15,7 @@ fixture=test-target/src/main
 jni=(-I"$jdk/include" -I"$jdk/include/linux")
 "$compiler" -std=c++17 -shared -fPIC -fvisibility=hidden "${jni[@]}" \
     -DENGINE_VERSION='"0.1.0"' -DENGINE_ABI='"linux-host"' \
-    "$engine/native_ping.cpp" "$engine/native_bridge.cpp" "$engine/core/"*.cpp \
+    "$engine/native_ping.cpp" "$engine/native_bridge.cpp" "$engine/fixture_accessors.cpp" "$engine/core/"*.cpp \
     "$engine/platform/module.cpp" -pthread -ldl -Wl,-soname,libbriandyy.so -o "$build/libbriandyy.so"
 "$compiler" -std=c++17 -shared -fPIC "${jni[@]}" \
     "$fixture/cpp/target.cpp" -ldl -Wl,-soname,libtarget.so -o "$build/libtarget.so"

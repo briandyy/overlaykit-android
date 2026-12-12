@@ -39,6 +39,10 @@ a patch to 100 and pauses the tick. Turning it off restores the prior value.
 Set health applies a checked patch and stores the value as the new fixture
 baseline. Set health is blocked by overlap while God Mode is active.
 
+The Android engine debug build enables `ENGINE_FIXTURE_ACCESSORS`. The harness
+compiles the same accessor file explicitly. Engine release builds omit that file,
+and the release verifier rejects fixture symbols.
+
 The test target's fixed exports forward to the same owned health slot in the
 engine. `target_health_address()` returns logical offset 0. The Java fixture setter reports
 whether the fixture accepted the value. The fixture does not dereference any

@@ -4,6 +4,7 @@ project(briandyy VERSION 0.1.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 option(ENGINE_HOST_TESTS "Build the Linux host fixture and tests" OFF)
+option(ENGINE_FIXTURE_ACCESSORS "Export owned-buffer accessors for the test target" OFF)
 
 set(core_sources core/memory.cpp core/operations.cpp core/elf.cpp platform/module.cpp)
 if(ENGINE_HOST_TESTS)
@@ -20,6 +21,9 @@ if(ENGINE_HOST_TESTS)
 endif()
 
 add_library(briandyy SHARED native_ping.cpp native_bridge.cpp ${core_sources})
+if(ENGINE_FIXTURE_ACCESSORS)
+    target_sources(briandyy PRIVATE fixture_accessors.cpp)
+endif()
 target_link_libraries(briandyy PRIVATE ${CMAKE_DL_LIBS})
 set_target_properties(briandyy PROPERTIES
     OUTPUT_NAME briandyy
