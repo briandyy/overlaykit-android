@@ -5,8 +5,9 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 option(ENGINE_HOST_TESTS "Build the Linux host fixture and tests" OFF)
 option(ENGINE_FIXTURE_ACCESSORS "Export owned-buffer accessors for the test target" OFF)
+option(ENGINE_ENABLE_HOOK "Link the ShadowHook backend on ARM ABIs" ON)
 
-set(core_sources core/memory.cpp core/operations.cpp core/elf.cpp platform/module.cpp)
+set(core_sources core/memory.cpp core/operations.cpp core/elf.cpp platform/module.cpp platform/live_memory.cpp)
 if(ENGINE_HOST_TESTS)
     if(ANDROID OR NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
         message(FATAL_ERROR "ENGINE_HOST_TESTS requires a Linux host build")
@@ -20,10 +21,23 @@ if(ENGINE_HOST_TESTS)
     return()
 endif()
 
-add_library(briandyy SHARED native_ping.cpp native_bridge.cpp ${core_sources})
+set(engine_hook_enabled OFF)
+if(ENGINE_ENABLE_HOOK AND ANDROID_ABI MATCHES "^(arm64-v8a|armeabi-v7a)$")
+    set(engine_hook_enabled ON)
+endif()
+
+add_library(briandyy SHARED native_ping.cpp native_bridge.cpp native_profile.cpp ${core_sources})
 if(ENGINE_FIXTURE_ACCESSORS)
     target_sources(briandyy PRIVATE fixture_accessors.cpp)
 endif()
+
+if(engine_hook_enabled)
+    find_package(shadowhook REQUIRED CONFIG)
+    target_sources(briandyy PRIVATE native_hook.cpp platform/hook.cpp)
+    target_link_libraries(briandyy PRIVATE shadowhook::shadowhook)
+    target_compile_definitions(briandyy PRIVATE ENGINE_HAS_HOOK=1)
+endif()
+
 target_link_libraries(briandyy PRIVATE ${CMAKE_DL_LIBS})
 set_target_properties(briandyy PROPERTIES
     OUTPUT_NAME briandyy
