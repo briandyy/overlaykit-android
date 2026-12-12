@@ -1,5 +1,11 @@
 # OverlayKit
 
+> **Catatan repo.** Sumber kebenaran proyek ini ada di GitLab:
+> [gitlab.com/briandyy/overlaykit-android](https://gitlab.com/briandyy/overlaykit-android).
+> Build berjalan di CI GitLab. GitHub hanya cermin — GitHub Actions sengaja
+> dinonaktifkan (`.github/workflows-disabled/`) sampai penagihan akun beres.
+> Panduan integrasi lengkap: **[docs/INTEGRATION.md](docs/INTEGRATION.md)**.
+
 Floating control panels for Android, built on `WindowManager` and plain Views.
 
 <p align="center">
@@ -128,6 +134,7 @@ control is a local preference. The adapter contract is in [docs/adapter.md](docs
 
 | Guide | Covers |
 |---|---|
+| **[Integration A–Z](docs/INTEGRATION.md)** | **Engine, profile, injecting into a game APK, target hunting** |
 | [Getting started](docs/getting-started.md) | Setup, permissions, first panel, starting and stopping |
 | [Concepts](docs/concepts.md) | Draft, requested and confirmed values; commit policies; threading |
 | [Components](docs/components.md) | Every control, with code and screenshots |
@@ -151,6 +158,8 @@ overlaykit/   the library
   ui/         windows, pages, menus, styling
   widgets/    one renderer per component, custom switch/slider/color controls
 sample/       demo app with a simulated engine and a touch-test area
+engine/       native engine: memory, patches, hooks, symbol resolver
+test-target/  lab app that proves the engine on real memory
 docs/         guides and the rendered screenshots
 ```
 
@@ -159,7 +168,3 @@ docs/         guides and the rendered screenshots
 OverlayKit draws its own windows with the public overlay API. It does not inject into other
 apps, hook rendering, automate input or bypass Android's overlay protections. An adapter can
 only expose settings that its host app already offers.
-
-## License
-
-MIT. See [LICENSE](LICENSE).
