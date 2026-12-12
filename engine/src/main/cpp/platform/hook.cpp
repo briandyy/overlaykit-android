@@ -1,60 +1,63 @@
 #include "hook.h"
 
+#include "platform/module.h"
+
 #include <shadowhook.h>
 
-#include <atomic>
-#include <cstdio>
+#include <cstdint>
 
 namespace engine {
 namespace {
 
-struct HookState {
-    std::atomic<long> count{0};
-    void* stub = nullptr;
-    bool installed = false;
-};
-
-HookState& state() {
-    static HookState instance;
-    return instance;
-}
-
-using FopenFn = std::FILE* (*)(const char*, const char*);
-FopenFn g_original = nullptr;
-
-std::FILE* hookFopen(const char* path, const char* mode) {
-    state().count.fetch_add(1, std::memory_order_relaxed);
-    if (g_original != nullptr) return g_original(path, mode);
-    return nullptr;
+// ShadowHook passes the stub as the first handler argument. Every mode returns
+// without running the original, so the register file of the caller never has to
+// be forwarded and one handler covers any signature.
+std::uint64_t handler(void* stub) {
+    HookSpec* spec = hooks().byStub(stub);
+    if (spec == nullptr) return 0;
+    hooks().noteCall(spec->id);
+    if (spec->mode == HookMode::force_return) return maskToWidth(spec->value, spec->width);
+    return 0;
 }
 
 }  // namespace
 
 bool hookAvailable() noexcept { return true; }
 
-bool hookInstall() noexcept {
-    if (state().installed) return true;
-    void* stub = shadowhook_hook_sym_name(
-        "libc.so", "fopen", reinterpret_cast<void*>(&hookFopen),
-        reinterpret_cast<void**>(&g_original));
-    if (stub == nullptr) return false;
-    state().stub = stub;
-    state().installed = true;
-    return true;
+HookStatus hookInstall(const HookSpec& spec) noexcept {
+    const HookStatus registered = hooks().add(spec);
+    if (registered != HookStatus::ok) return registered;
+
+    const auto module = findModule(spec.module);
+    if (!module) {
+        hooks().remove(spec.id);
+        return HookStatus::unavailable;
+    }
+
+    const auto target = module->base + spec.rva;
+    void* stub = shadowhook_hook_sym_addr(reinterpret_cast<void*>(target),
+                                          reinterpret_cast<void*>(&handler), nullptr);
+    if (stub == nullptr) {
+        hooks().remove(spec.id);
+        return HookStatus::install_failed;
+    }
+    hooks().markInstalled(spec.id, stub);
+    return HookStatus::ok;
 }
 
-long hookCount() noexcept { return state().count.load(std::memory_order_relaxed); }
-
-void hookReset() noexcept { state().count.store(0, std::memory_order_relaxed); }
-
-bool hookRemove() noexcept {
-    if (!state().installed || state().stub == nullptr) return false;
-    const int result = shadowhook_unhook(state().stub);
-    if (result != 0) return false;
-    state().stub = nullptr;
-    state().installed = false;
-    g_original = nullptr;
-    return true;
+HookStatus hookRemove(const std::string& id) noexcept {
+    HookSpec* spec = hooks().find(id);
+    if (spec == nullptr) return HookStatus::unknown_id;
+    if (spec->stub != nullptr) {
+        if (shadowhook_unhook(spec->stub) != 0) return HookStatus::install_failed;
+    }
+    return hooks().remove(id);
 }
+
+long hookCount(const std::string& id) noexcept { return hooks().calls(id); }
+
+void hookReset() noexcept { hooks().resetCalls(); }
+
+std::size_t hookInstalledCount() noexcept { return hooks().size(); }
 
 }  // namespace engine
