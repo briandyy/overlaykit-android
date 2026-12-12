@@ -66,6 +66,11 @@ public final class NativeEngine {
         return isLoaded() ? patchApplyNative(id, address, expected, replacement) : UNAVAILABLE;
     }
 
+    /** Calls a no-argument function at a process address. Returns 0 on success. */
+    public static int nativeCall(long address) {
+        return isLoaded() ? callNative(address) : UNAVAILABLE;
+    }
+
     public static int nativePatchRevert(String id) {
         return isLoaded() ? patchRevertNative(id) : UNAVAILABLE;
     }
@@ -83,6 +88,7 @@ public final class NativeEngine {
     private static native long moduleBaseNative(String moduleName);
     private static native byte[] readNative(long address, int length);
     private static native int patchApplyNative(String id, long address, byte[] expected, byte[] replacement);
+    private static native int callNative(long address);
     private static native int patchRevertNative(String id);
     private static native int patchStateNative(String id);
     private static native String statusNameNative(int status);
