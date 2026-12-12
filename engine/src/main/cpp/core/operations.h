@@ -29,6 +29,8 @@ public:
     PatchStatus apply(const std::string& id, std::size_t offset,
                       const Bytes& expected, const Bytes& replacement);
     PatchStatus revert(const std::string& id);
+    PatchStatus state(const std::string& id) const;
+    bool hasActive() const noexcept { return !entries_.empty(); }
 
 private:
     struct Entry {

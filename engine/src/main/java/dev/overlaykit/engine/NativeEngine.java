@@ -32,4 +32,45 @@ public final class NativeEngine {
     }
 
     private static native String pingNative();
+
+    public static final int OK = 0;
+    public static final int INVALID_INPUT = 1;
+    public static final int INVALID_RANGE = 2;
+    public static final int DUPLICATE_ID = 3;
+    public static final int OVERLAP = 4;
+    public static final int UNKNOWN_ID = 5;
+    public static final int MISMATCH = 6;
+    public static final int READ_FAILED = 7;
+    public static final int WRITE_FAILED = 8;
+    public static final int UNAVAILABLE = 9;
+    public static final int INTERNAL_ERROR = 10;
+
+    public static long nativeModuleBase(String moduleName) {
+        return isLoaded() ? moduleBaseNative(moduleName) : 0;
+    }
+
+    /** The address is a byte offset within owned storage, never a process address. */
+    public static int nativePatchApply(String id, long address, byte[] expected, byte[] replacement) {
+        return isLoaded() ? patchApplyNative(id, address, expected, replacement) : UNAVAILABLE;
+    }
+
+    public static int nativePatchRevert(String id) {
+        return isLoaded() ? patchRevertNative(id) : UNAVAILABLE;
+    }
+
+    public static int nativePatchState(String id) {
+        return isLoaded() ? patchStateNative(id) : UNAVAILABLE;
+    }
+
+    public static String nativeStatusName(int status) {
+        if (!isLoaded()) return "unavailable";
+        String name = statusNameNative(status);
+        return name == null ? "internal_error" : name;
+    }
+
+    private static native long moduleBaseNative(String moduleName);
+    private static native int patchApplyNative(String id, long address, byte[] expected, byte[] replacement);
+    private static native int patchRevertNative(String id);
+    private static native int patchStateNative(String id);
+    private static native String statusNameNative(int status);
 }

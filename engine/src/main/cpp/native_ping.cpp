@@ -17,9 +17,11 @@ extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
     }
 
     // The public Java wrapper handles load failures. Register its private native entry point here.
+    char name[] = "pingNative";
+    char signature[] = "()Ljava/lang/String;";
     const JNINativeMethod method = {
-        "pingNative",
-        "()Ljava/lang/String;",
+        name,
+        signature,
         reinterpret_cast<void*>(Java_dev_overlaykit_engine_NativeEngine_nativePing),
     };
     const jint result = env->RegisterNatives(engine, &method, 1);

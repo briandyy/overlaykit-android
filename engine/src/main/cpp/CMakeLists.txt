@@ -19,7 +19,7 @@ if(ENGINE_HOST_TESTS)
     return()
 endif()
 
-add_library(briandyy SHARED native_ping.cpp ${core_sources})
+add_library(briandyy SHARED native_ping.cpp native_bridge.cpp ${core_sources})
 target_link_libraries(briandyy PRIVATE ${CMAKE_DL_LIBS})
 set_target_properties(briandyy PROPERTIES
     OUTPUT_NAME briandyy
