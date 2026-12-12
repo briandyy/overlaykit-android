@@ -33,6 +33,13 @@ public final class NativeEngine {
 
     private static native String pingNative();
 
+    /** Resolves a dynamic symbol inside an already loaded module. Returns 0 when absent. */
+    public static long resolveSymbol(String moduleName, String symbolName) {
+        return isLoaded() ? resolveSymbolNative(moduleName, symbolName) : 0;
+    }
+
+    private static native long resolveSymbolNative(String moduleName, String symbolName);
+
     public static final int OK = 0;
     public static final int INVALID_INPUT = 1;
     public static final int INVALID_RANGE = 2;

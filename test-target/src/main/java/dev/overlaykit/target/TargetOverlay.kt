@@ -19,7 +19,9 @@ class TargetOverlay : OverlayHostService() {
     override fun createAdapter(): EngineAdapter = HealthAdapter()
 
     override fun onBuildOverlay(sdk: OverlaySdk) {
-        val panel = sdk.window(id = "target", title = "Health controls") {}
+        val address = if (TargetProfile.address == 0L) "unresolved"
+            else "0x" + TargetProfile.address.toString(16)
+        val panel = sdk.window(id = "target", title = "Health \u00b7 $address") {}
         val section = panel.tab("health", "Health").section("fixture", "Test target")
         section.toggle("god", "God Mode", default = false)
         section.numberInput("health", "Set health", min = 0, max = 100, default = 100, step = 1)
@@ -27,13 +29,13 @@ class TargetOverlay : OverlayHostService() {
 }
 
 internal class HealthAdapter : EngineAdapter {
-    override val displayName = "Owned health fixture"
-    override val isSimulated = true
+    override val displayName = "Profile target"
+    override val isSimulated = false
     private var listener: EngineListener? = null
 
     override fun connect(listener: EngineListener) {
         this.listener = listener
-        listener.onConnectionChanged(TargetFixture.health() >= 0)
+        listener.onConnectionChanged(TargetFixture.health() >= 0 && TargetProfile.address != 0L)
         requestSnapshot()
     }
 
@@ -42,8 +44,8 @@ internal class HealthAdapter : EngineAdapter {
     }
 
     override fun capabilities(): Map<String, Capability> {
-        val capability = if (TargetFixture.health() >= 0) Capability(Availability.AVAILABLE)
-            else Capability(Availability.UNAVAILABLE, "Health fixture unavailable")
+        val capability = if (TargetProfile.address != 0L) Capability(Availability.AVAILABLE)
+            else Capability(Availability.UNAVAILABLE, "Target symbol not resolved")
         return mapOf("god" to capability, "health" to capability)
     }
 
@@ -54,7 +56,7 @@ internal class HealthAdapter : EngineAdapter {
 
     override fun submit(request: ChangeRequest) {
         val current = TargetFixture.health()
-        val status = if (current < 0) NativeEngine.UNAVAILABLE else when (request.featureId) {
+        val status = if (TargetProfile.address == 0L) NativeEngine.UNAVAILABLE else when (request.featureId) {
             "god" -> setGodMode(request.value as? Boolean, current)
             "health" -> setHealth(request.value as? Number, current)
             else -> NativeEngine.INVALID_INPUT
@@ -78,7 +80,7 @@ internal class HealthAdapter : EngineAdapter {
     }
 
     private fun setGodMode(enabled: Boolean?, current: Int): Int = when (enabled) {
-        true -> NativeEngine.nativePatchApply(GOD, TargetFixture.healthOffset(), bytes(current), bytes(100))
+        true -> NativeEngine.nativePatchApply(GOD, TargetProfile.address, bytes(current), bytes(TargetProfile.value))
         false -> NativeEngine.nativePatchRevert(GOD)
         null -> NativeEngine.INVALID_INPUT
     }
@@ -87,11 +89,10 @@ internal class HealthAdapter : EngineAdapter {
         val number = value?.toDouble() ?: return NativeEngine.INVALID_INPUT
         if (number !in 0.0..100.0 || number != number.toInt().toDouble()) return NativeEngine.INVALID_INPUT
         val next = number.toInt()
-        val status = NativeEngine.nativePatchApply("health.set", TargetFixture.healthOffset(), bytes(current), bytes(next))
+        val status = NativeEngine.nativePatchApply("health.set", TargetProfile.address, bytes(current), bytes(next))
         if (status != NativeEngine.OK) return status
 
-        // Main-thread fixture transaction. Validate the change via a reversible patch, then
-        // store the new baseline so the next tick can write to an unpatched slot.
+        // Validate the change through a reversible patch, then store the new baseline.
         val reverted = NativeEngine.nativePatchRevert("health.set")
         if (reverted != NativeEngine.OK) return reverted
         return if (TargetFixture.setHealth(next)) NativeEngine.OK else NativeEngine.WRITE_FAILED

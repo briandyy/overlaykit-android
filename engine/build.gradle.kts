@@ -2,7 +2,9 @@ plugins {
     id("com.android.library")
 }
 
-val supportedAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+// ShadowHook ships arm64-v8a and armeabi-v7a only. x86 stubs are added later with a
+// different backend, so the engine currently builds for ARM only.
+val supportedAbis = listOf("arm64-v8a", "armeabi-v7a")
 val targetAbi = providers.gradleProperty("targetAbi").orNull
 require(targetAbi == null || targetAbi in supportedAbis) {
     "Unsupported targetAbi '$targetAbi'. Choose one of: ${supportedAbis.joinToString()}"
@@ -12,6 +14,10 @@ android {
     namespace = "dev.overlaykit.engine"
     compileSdk = 37
     ndkVersion = "27.3.13750724"
+
+    buildFeatures {
+        prefab = true
+    }
 
     defaultConfig {
         minSdk = 21
@@ -37,4 +43,8 @@ android {
             version = "3.22.1"
         }
     }
+}
+
+dependencies {
+    implementation("com.bytedance.android:shadowhook:2.0.1")
 }
