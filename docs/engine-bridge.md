@@ -1,9 +1,14 @@
 # Engine JNI bridge
 
-The bridge injects an IMemory instance into a patch session. Its only backend
-is BufferMemory, initialized with a native-endian 32-bit health value of 100.
-Operations in the session are serialized and patch IDs are case-sensitive.
-LiveMemory remains an incomplete declaration.
+The bridge selects its backend at compile time. The Linux JNI harness builds
+with `ENGINE_TEST_BACKEND` and injects an owned BufferMemory. In that build,
+`address` is a checked byte offset inside the buffer. Its patch operations
+are serialized and patch IDs are case-sensitive.
+
+Android builds omit that flag. LiveMemory is a forward declaration with no
+implementation, so Android has no patch session. For nonempty IDs the patch,
+revert and state calls return `unavailable`. The read-only module query and
+status names remain available. No build accepts an absolute patch address.
 
 | Java method | Result |
 |---|---|
@@ -33,21 +38,17 @@ library cannot load. Code 10 covers contained JNI or native failures.
 ## Test target
 
 `:test-target` is a local Android app and is outside the publishing commands.
-At launch its health ticks down while the activity is visible. Grant the overlay
-permission from the panel button, then tap the button again. God Mode applies
-a patch to 100 and pauses the tick. Turning it off restores the prior value.
-Set health applies a checked patch and stores the value as the new fixture
-baseline. Set health is blocked by overlap while God Mode is active.
+At launch its health ticks down while the activity is visible. Grant overlay
+permission from the panel button, then tap it again. The app loads its own
+`libtarget.so`, which owns the health value and has no engine dependency.
 
-The Android engine debug build enables `ENGINE_FIXTURE_ACCESSORS`. The harness
-compiles the same accessor file explicitly. Engine release builds omit that file,
-and the release verifier rejects fixture symbols.
-
-The test target's fixed exports forward to the same owned health slot in the
-engine. `target_health_address()` returns logical offset 0. The Java fixture setter reports
-whether the fixture accepted the value. The fixture does not dereference any
-address supplied by the UI.
+God Mode validates the expected health, saves it, sets health to 100 and
+pauses the tick. Turning God Mode off validates the current health and
+restores the saved value. Set health compares the expected value before
+writing and is blocked while God Mode is active. These typed operations act
+on the named fixture slot. The fixture provides no address accessor.
 
 Run `bash scripts/engine-jni-test.sh` on Linux with a JDK and a C++17 compiler.
-It loads the JNI bridge and fixture through the JVM and checks the actual
-buffer values. The Android APK build is a separate check.
+It loads both native libraries independently and verifies buffer patching,
+typed fixture changes, ticking, rollback and independence of the two stores.
+The Android APK build is a separate check.

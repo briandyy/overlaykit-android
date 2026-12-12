@@ -27,7 +27,6 @@ private:
     Bytes data_;
 };
 
-class LiveMemory; // Reserved stub. No live address access or page protection backend.
 
 inline bool contains(std::size_t size, std::size_t offset, std::size_t length) noexcept {
     return offset <= size && length <= size - offset;

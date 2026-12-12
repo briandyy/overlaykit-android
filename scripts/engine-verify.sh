@@ -41,7 +41,7 @@ inspect() {
         fail "$label has the wrong SONAME"
     grep -Eq '[[:space:]]GLOBAL[[:space:]]+DEFAULT[[:space:]]+[0-9]+[[:space:]]+Java_dev_overlaykit_engine_NativeEngine_nativePing$' <<< "$symbols" ||
         fail "$label is missing the exported JNI ping"
-    if grep -Eq '[[:space:]]engine_fixture_[^[:space:]]+' <<< "$symbols"; then
+    if grep -Eq '[[:space:]](engine_fixture_|Java_dev_overlaykit_target_BridgeTest_)[^[:space:]]+' <<< "$symbols"; then
         fail "$label exports a fixture symbol"
     fi
     segment=$(awk '$1 == "LOAD" { print $NF }' <<< "$segments")

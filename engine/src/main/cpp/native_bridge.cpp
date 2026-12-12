@@ -2,6 +2,7 @@
 
 #include "bridge_session.h"
 #include "platform/module.h"
+#include "platform/live_memory.h"
 
 #include <cstring>
 #include <limits>
@@ -10,16 +11,24 @@
 #include <string>
 
 namespace engine::detail {
+#if defined(ENGINE_TEST_BACKEND)
 Bytes encode(std::int32_t value) {
     Bytes bytes(sizeof value);
     std::memcpy(bytes.data(), &value, sizeof value);
     return bytes;
 }
 
-Bridge& bridge() {
-    static engine::BufferMemory memory(encode(100));
+#endif
+
+Bridge* bridge() {
+#if defined(ENGINE_TEST_BACKEND)
+    static BufferMemory memory(encode(100));
     static Bridge session(memory);
-    return session;
+    return &session;
+#else
+    // LiveMemory is only a declaration. There is no Android patch backend.
+    return nullptr;
+#endif
 }
 
 }
@@ -30,6 +39,7 @@ using engine::detail::Bridge;
 using engine::detail::bridge;
 using engine::PatchStatus;
 
+constexpr jint unavailable = 9;
 constexpr jint internalError = 10;
 
 template<class T, class F>
@@ -67,9 +77,10 @@ jint withId(JNIEnv* env, jstring input, F action) noexcept {
     return guarded(env, internalError, [&] {
         auto id = string(env, input);
         if (!id || id->empty()) return code(PatchStatus::invalid_input);
-        auto& session = bridge();
-        std::lock_guard<std::mutex> lock(session.mutex);
-        return code(action(session, *id));
+        auto* session = bridge();
+        if (!session) return unavailable;
+        std::lock_guard<std::mutex> lock(session->mutex);
+        return code(action(*session, *id));
     });
 }
 }

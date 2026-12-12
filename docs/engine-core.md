@@ -3,7 +3,7 @@
 The platform-independent core works with owned byte buffers through IMemory.
 BufferMemory owns its storage. Its size is fixed and a rejected read or write
 leaves the destination or buffer unchanged. All offsets are relative to that
-storage. LiveMemory is an incomplete declaration reserved for future design.
+storage. LiveMemory is an incomplete declaration kept in the platform layer.
 There is no live memory backend.
 
 | Function | Contract and boundary |

@@ -14,5 +14,5 @@ public:
 };
 
 Bytes encode(std::int32_t value);
-Bridge& bridge();
+Bridge* bridge();
 }

@@ -1,54 +1,84 @@
 #include <cstdint>
-#include <dlfcn.h>
 #include <jni.h>
+#include <mutex>
+#include <optional>
 
 namespace {
-// Only the two fixed fixture exports from our packaged engine are resolved.
-struct Fixture {
-    using Get = std::int32_t (*)() noexcept;
-    using Set = bool (*)(std::int32_t) noexcept;
-    void* engine = dlopen("libbriandyy.so", RTLD_NOW | RTLD_LOCAL);
-    Get get = engine ? reinterpret_cast<Get>(dlsym(engine, "engine_fixture_get_health")) : nullptr;
-    Set set = engine ? reinterpret_cast<Set>(dlsym(engine, "engine_fixture_set_health")) : nullptr;
+static std::int32_t g_health = 100;
+std::optional<std::int32_t> savedHealth;
+std::mutex healthMutex;
 
-    ~Fixture() { if (engine) dlclose(engine); }
+enum Status : jint {
+    ok = 0,
+    invalidInput = 1,
+    alreadyEnabled = 3,
+    active = 4,
+    notEnabled = 5,
+    mismatch = 6,
+    internalError = 10,
 };
 
-Fixture& fixture() {
-    static Fixture target;
-    return target;
+template<class T, class F>
+T withHealth(T fallback, F action) noexcept {
+    try {
+        std::lock_guard<std::mutex> lock(healthMutex);
+        return action();
+    } catch (...) {
+        return fallback;
+    }
 }
 
-bool writeHealth(std::int32_t value) noexcept {
-    const auto set = fixture().set;
-    return set && set(value);
-}
-}
-
-extern "C" std::int32_t target_health() noexcept {
-    const auto get = fixture().get;
-    return get ? get() : -1;
-}
-
-extern "C" void target_set_health(std::int32_t value) noexcept {
-    writeHealth(value);
+Status setHealth(std::int32_t expected, std::int32_t value) noexcept {
+    return withHealth(internalError, [&] {
+        if (value < 0 || value > 100) return invalidInput;
+        if (savedHealth) return active;
+        if (g_health != expected) return mismatch;
+        g_health = value;
+        return ok;
+    });
 }
 
-extern "C" std::int32_t target_health_address() noexcept {
-    return 0; // Logical byte offset of health in the owned buffer.
+Status setGodMode(bool enabled, std::int32_t expected) noexcept {
+    return withHealth(internalError, [&] {
+        if (enabled == savedHealth.has_value()) return enabled ? alreadyEnabled : notEnabled;
+        if (g_health != expected || (!enabled && g_health != 100)) return mismatch;
+
+        if (enabled) {
+            savedHealth = g_health;
+            g_health = 100;
+        } else {
+            g_health = *savedHealth;
+            savedHealth.reset();
+        }
+        return ok;
+    });
+}
 }
 
 extern "C" JNIEXPORT jint JNICALL
 Java_dev_overlaykit_target_TargetFixture_readNative(JNIEnv*, jclass) {
-    return target_health();
+    return withHealth(-1, [] { return g_health; });
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_dev_overlaykit_target_TargetFixture_setHealthNative(JNIEnv*, jclass, jint expected, jint value) {
+    return setHealth(expected, value);
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_dev_overlaykit_target_TargetFixture_setGodModeNative(JNIEnv*, jclass, jboolean enabled, jint expected) {
+    return setGodMode(enabled == JNI_TRUE, expected);
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
-Java_dev_overlaykit_target_TargetFixture_writeNative(JNIEnv*, jclass, jint value) {
-    return writeHealth(value);
+Java_dev_overlaykit_target_TargetFixture_godEnabledNative(JNIEnv*, jclass) {
+    return withHealth(false, [] { return savedHealth.has_value(); });
 }
 
-extern "C" JNIEXPORT jlong JNICALL
-Java_dev_overlaykit_target_TargetFixture_offsetNative(JNIEnv*, jclass) {
-    return target_health_address();
+extern "C" JNIEXPORT void JNICALL
+Java_dev_overlaykit_target_TargetFixture_tickNative(JNIEnv*, jclass) {
+    withHealth(false, [] {
+        if (!savedHealth && g_health > 0) --g_health;
+        return true;
+    });
 }

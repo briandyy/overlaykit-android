@@ -26,5 +26,4 @@ android {
 
 dependencies {
     implementation(project(":overlaykit"))
-    implementation(project(":engine"))
 }

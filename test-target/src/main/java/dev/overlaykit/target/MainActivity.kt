@@ -19,8 +19,7 @@ class MainActivity : Activity() {
     private lateinit var health: TextView
     private val tick = object : Runnable {
         override fun run() {
-            val value = TargetFixture.health()
-            if (value > 0 && !HealthAdapter.godEnabled()) TargetFixture.setHealth(value - 1)
+            TargetFixture.tick()
             render()
             handler.postDelayed(this, 1000)
         }
