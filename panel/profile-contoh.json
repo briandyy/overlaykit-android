@@ -1,0 +1,22 @@
+{
+  "title": "Menu",
+  "target": { "lib": "libil2cpp.so" },
+  "features": [
+    {
+      "id": "god",
+      "label": "God Mode",
+      "type": "toggle",
+      "symbol": "Player_Health",
+      "value": 9999
+    },
+    {
+      "id": "hp",
+      "label": "Set HP",
+      "type": "number",
+      "symbol": "Player_Health",
+      "min": 0,
+      "max": 99999,
+      "value": 100
+    }
+  ]
+}

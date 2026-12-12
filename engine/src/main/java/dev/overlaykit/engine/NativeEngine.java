@@ -56,6 +56,11 @@ public final class NativeEngine {
         return isLoaded() ? moduleBaseNative(moduleName) : 0;
     }
 
+    /** Reads bytes from a process address. Returns null when the range is not readable. */
+    public static byte[] nativeRead(long address, int length) {
+        return isLoaded() ? readNative(address, length) : null;
+    }
+
     /** The address is a byte offset within owned storage, never a process address. */
     public static int nativePatchApply(String id, long address, byte[] expected, byte[] replacement) {
         return isLoaded() ? patchApplyNative(id, address, expected, replacement) : UNAVAILABLE;
@@ -76,6 +81,7 @@ public final class NativeEngine {
     }
 
     private static native long moduleBaseNative(String moduleName);
+    private static native byte[] readNative(long address, int length);
     private static native int patchApplyNative(String id, long address, byte[] expected, byte[] replacement);
     private static native int patchRevertNative(String id);
     private static native int patchStateNative(String id);
