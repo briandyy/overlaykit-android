@@ -42,7 +42,7 @@ class PanelService : OverlayHostService() {
                     default = feature.text,
                     maxLength = (feature.size - 1).coerceAtLeast(1),
                 )
-                "toggle" -> section.toggle(feature.id, feature.label, default = false)
+                "toggle", "hook" -> section.toggle(feature.id, feature.label, default = false)
                 else -> section.numberInput(
                     feature.id, feature.label,
                     min = feature.min, max = feature.max,

@@ -17,6 +17,7 @@ data class Feature(
     val max: Int,
     val size: Int,
     val text: String,
+    val mode: String,
 ) {
     @Volatile
     var address: Long = 0L
@@ -81,6 +82,7 @@ object Profile {
             if (type !in TYPES) continue
             val format = item.optString("format", defaultFormat(type))
             val size = item.optInt("size", defaultSize(type, format)).coerceIn(1, 256)
+            val mode = item.optString("mode", "return").let { if (it in HOOK_MODES) it else "return" }
             parsed += Feature(
                 id = id,
                 label = item.optString("label", id),
@@ -93,6 +95,7 @@ object Profile {
                 max = item.optInt("max", Int.MAX_VALUE),
                 size = size,
                 text = item.optString("text"),
+                mode = mode,
             )
         }
         features = parsed
@@ -105,19 +108,20 @@ object Profile {
 
     private fun defaultFormat(type: String) = when (type) {
         "text" -> "string"
-        "toggle" -> "bool"
+        "toggle", "hook" -> "bool"
         else -> "int"
     }
 
     private fun defaultSize(type: String, format: String) = when {
-        type == "toggle" || format == "bool" -> 1
+        type == "toggle" || type == "hook" || format == "bool" -> 1
         type == "text" -> 32
         format == "double" -> 8
         format == "float" -> 4
         else -> 4
     }
 
-    private val TYPES = setOf("toggle", "number", "text", "button")
+    private val TYPES = setOf("toggle", "number", "text", "button", "hook")
+    private val HOOK_MODES = setOf("count", "return", "block")
 
     private const val SAMPLE = """
 {
@@ -127,7 +131,8 @@ object Profile {
     { "id": "god", "label": "God Mode", "type": "toggle", "rva": "0x9A7FA80", "value": 9999 },
     { "id": "speed", "label": "Speed", "type": "number", "format": "float", "rva": "0x9A7FB00", "value": 2 },
     { "id": "nick", "label": "Nickname", "type": "text", "size": 32, "rva": "0x9A7FC00", "text": "briandyy" },
-    { "id": "coins", "label": "Give coins", "type": "button", "rva": "0x9A7FD00" }
+    { "id": "coins", "label": "Give coins", "type": "button", "rva": "0x9A7FD00" },
+    { "id": "vip", "label": "VIP", "type": "hook", "mode": "return", "value": 1, "size": 1, "rva": "0x9A7FE00" }
   ]
 }
 """
