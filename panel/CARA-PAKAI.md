@@ -11,6 +11,8 @@ mengisi satu JSON, dan menandatangani ulang APK.
 |---|---|
 | `libbriandyy-arm64-v8a.so` | `lib/arm64-v8a/libbriandyy.so` |
 | `libshadowhook-arm64-v8a.so` | `lib/arm64-v8a/libshadowhook.so` |
+| `libbriandyy-armeabi-v7a.so` | `lib/armeabi-v7a/libbriandyy.so` |
+| `libshadowhook-armeabi-v7a.so` | `lib/armeabi-v7a/libshadowhook.so` |
 | `panel-1.dex`, `panel-2.dex`, ... | root APK, diganti nama |
 | `profile-contoh.json` | contoh isi profil |
 | `demo-test-target.apk` | aplikasi uji, bukan untuk disuntik |
@@ -19,13 +21,26 @@ mengisi satu JSON, dan menandatangani ulang APK.
 Nama `.so` di paket diberi akhiran ABI. **Ganti namanya** saat menyalin:
 `libbriandyy-arm64-v8a.so` → `libbriandyy.so`.
 
+### Memilih ABI
+
+Buka APK game dan lihat isi `lib/`. Pakai **folder yang sudah ada di game**:
+
+- game punya `lib/arm64-v8a/` → pakai `.so` arm64-v8a
+- game punya `lib/armeabi-v7a/` → pakai `.so` armeabi-v7a
+- game punya **keduanya** → isi keduanya, panel otomatis ikut prosesnya
+
+Jangan menaruh `.so` 32-bit di folder 64-bit atau sebaliknya — hasilnya
+`UnsatisfiedLinkError`.
+
+Dex panel tidak terikat ABI: satu set dex dipakai untuk 32 maupun 64 bit.
+
 ---
 
 ## Langkah
 
 1. **Salin APK game.** Jangan sentuh yang asli.
 2. Buka dengan MT Manager.
-3. Masukkan dua `.so` ke `lib/arm64-v8a/` dengan nama tanpa akhiran ABI.
+3. Masukkan dua `.so` ke folder `lib/<abi>/` yang sesuai, dengan nama tanpa akhiran ABI.
 4. Ubah nama dex: `panel-1.dex` → `classes2.dex`, `panel-2.dex` → `classes3.dex`,
    dan seterusnya. **Jangan pernah menimpa `classes.dex`.**
 5. Sunting `AndroidManifest.xml`, di dalam `<application>` tambahkan:
@@ -135,7 +150,7 @@ Saat fitur ditekan, barisnya menampilkan status:
 
 ## Batasan
 
-- **ARM saja**, tanpa x86.
+- **ARM saja** (arm64-v8a dan armeabi-v7a), tanpa x86.
 - Hanya `toggle`, `number`, `text`, `button`.
 - `string` hanya untuk buffer tetap (array `char`), belum untuk pointer `char*`.
 - `button` memanggil fungsi tanpa argumen dan berjalan di thread UI.
