@@ -1,4 +1,3 @@
-<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application android:allowBackup="false" android:label="OverlayKit Test Target"
         android:theme="@android:style/Theme.Material.NoActionBar">
@@ -8,10 +7,5 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <service android:name="dev.overlaykit.panel.PanelService" android:exported="false"
-            android:foregroundServiceType="specialUse">
-            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Profile driven controls for the test fixture" />
-        </service>
     </application>
 </manifest>
