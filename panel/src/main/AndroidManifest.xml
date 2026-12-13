@@ -14,5 +14,11 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Game menu controls" />
         </service>
+
+        <provider
+            android:name=".PanelBootProvider"
+            android:authorities="${applicationId}.overlaykit.panel"
+            android:exported="false"
+            android:enabled="true" />
     </application>
 </manifest>
