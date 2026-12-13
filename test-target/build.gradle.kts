@@ -35,4 +35,5 @@ android {
 dependencies {
     implementation(project(":overlaykit"))
     implementation(project(":engine"))
+    implementation(project(":panel"))
 }
