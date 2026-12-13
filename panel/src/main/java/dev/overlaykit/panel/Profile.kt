@@ -1,6 +1,7 @@
 package dev.overlaykit.panel
 
 import android.content.Context
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
@@ -69,10 +70,13 @@ object Profile {
         }
         lib = json.optJSONObject("target")?.optString("lib").orEmpty()
         title = json.optString("title", "Menu")
-        val array = json.optJSONArray("features") ?: run {
-            error = "profile has no features array"
-            return false
-        }
+        // Both forms are accepted: an array, or one object under "feature".
+        val array: JSONArray = json.optJSONArray("features")
+            ?: json.optJSONObject("feature")?.let { JSONArray().put(it) }
+            ?: run {
+                error = "profile has no features"
+                return false
+            }
         val parsed = ArrayList<Feature>(array.length())
         for (index in 0 until array.length()) {
             val item = array.optJSONObject(index) ?: continue
@@ -101,6 +105,10 @@ object Profile {
         features = parsed
         if (lib.isEmpty()) {
             error = "profile has no target.lib"
+            return false
+        }
+        if (parsed.isEmpty()) {
+            error = "profile has no usable features"
             return false
         }
         return true
