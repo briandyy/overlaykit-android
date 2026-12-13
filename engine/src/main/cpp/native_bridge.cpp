@@ -142,7 +142,8 @@ Java_dev_overlaykit_engine_NativeEngine_patchStateNative(JNIEnv* env, jclass, js
 extern "C" JNIEXPORT jstring JNICALL
 Java_dev_overlaykit_engine_NativeEngine_statusNameNative(JNIEnv* env, jclass, jint status) {
     static constexpr const char* names[] = {"ok", "invalid_input", "invalid_range", "duplicate_id",
-        "overlap", "unknown_id", "mismatch", "read_failed", "write_failed", "unavailable", "internal_error"};
+        "overlap", "unknown_id", "mismatch", "read_failed", "write_failed", "unavailable", "internal_error",
+        "install_failed"};
     return guarded(env, static_cast<jstring>(nullptr), [&] {
         const auto count = sizeof names / sizeof *names;
         return env->NewStringUTF(status >= 0 && static_cast<unsigned>(status) < count ?
