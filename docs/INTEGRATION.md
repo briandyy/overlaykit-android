@@ -41,12 +41,13 @@ engine/src/main/cpp/
   core/memory.h          antarmuka IMemory (read/write/size)
   core/operations.cpp    registry patch: apply/revert/state
   core/elf.cpp           parser ELF (cari simbol di file)
+  core/hook.cpp          registry hook: add/remove/count
   platform/module.cpp    base modul via dl_iterate_phdr
   platform/live_memory   IMemory untuk memori proses nyata
-  platform/hook.cpp      pembungkus ShadowHook
-  native_bridge.cpp      JNI: moduleBase, patchApply, patchRevert, patchState
+  platform/hook.cpp      pemasangan hook lewat ShadowHook
+  native_bridge.cpp      JNI: moduleBase, read, patchApply, patchRevert, patchState, call
   native_profile.cpp     JNI: resolveSymbol(modul, simbol)
-  native_hook.cpp        JNI: hookInstall/Count/Reset/Remove
+  native_hook.cpp        JNI: hookInstall/Remove/Count/Reset
 ```
 
 Status patch (dikembalikan `patchApply`):
@@ -84,12 +85,10 @@ Bentuk:
 Aturan:
 
 - `lib` dicari lewat nama dasar di daftar modul termuat.
-- `symbol` harus **simbol dinamis** (ada di `.dynsym`).
+- `symbol` harus **simbol dinamis** (ada di `.dynsym`); `rva` dipakai kalau game
+  di-strip. `rva` didahulukan daripada `symbol`.
 - `value` adalah bilangan bulat; panjang tulis mengikuti tipe sasaran.
 - Profil **tidak** ditimpa aplikasi bila sudah ada.
-
-> Belum ada dukungan `"rva"`. Untuk game yang di-strip, tambahkan dulu
-> (bagian 9).
 
 ---
 
@@ -281,7 +280,34 @@ Lalu di profil: `"rva": "0x9A7FA80"` dan di resolver Java pilih salah satu.
 
 ---
 
-## 10. Jebakan yang sudah memakan waktu
+## 10. Hook: memaksa nilai balik
+
+Patch menulis data. Kalau sasarannya **kode** (`WRITE_FAILED`, atau nilainya
+dihitung ulang tiap frame), pakai hook. Hook melewati fungsi asli dan
+mengembalikan nilai yang kamu tentukan.
+
+```json
+{ "id": "vip", "label": "VIP", "type": "hook", "mode": "return", "value": 1,
+  "size": 1, "rva": "0x18D5480" }
+```
+
+| Kunci | Arti |
+|---|---|
+| `mode` | `return` (kembalikan `value`), `block` (kembalikan 0), `count` (hitung saja) |
+| `size` | lebar nilai balik: `1` untuk bool, `4` untuk int, `8` untuk pointer/long |
+
+Sasaran yang cocok: `IsVip`, `IsPremium`, `HasUnlocked`, `CanAfford`, getter
+jumlah. Untuk fungsi `bool` pakai `size: 1`, untuk `int` pakai `size: 4`.
+
+Fitur `hook` tampil sebagai toggle. Nyalakan = hook terpasang, matikan = dilepas.
+Jumlah panggilan bisa dibaca lewat `nativeHookCount(id)`.
+
+Yang belum didukung: meneruskan register ke fungsi asli (semua mode melewati
+asli), dan nilai balik `float`/`double`.
+
+---
+
+## 11. Jebakan yang sudah memakan waktu
 
 | Gejala | Penyebab nyata |
 |---|---|
@@ -295,21 +321,21 @@ Lalu di profil: `"rva": "0x9A7FA80"` dan di resolver Java pilih salah satu.
 
 ---
 
-## 11. Batasan yang jujur
+## 12. Batasan yang jujur
 
 - **ARM saja.** x86 tidak didukung.
 - **Hanya proses sendiri.** Tanpa root, tidak bisa menyentuh game lain.
 - **Butuh simbol atau RVA.** Game yang di-strip total butuh langkah 9.
 - **Nilai server-authoritative tidak bisa dipalsukan.** Soul Stealer contohnya.
-- **Hook ada di native, belum ada UI-nya.** Pakai `NativeEngine.hookInstall`.
+- **Hook hanya untuk nilai balik bilangan bulat.** `float`/`double` belum.
 - **Satu fitur per profil.** Untuk banyak fitur, ubah ke array.
 
 ---
 
-## 12. Checklist singkat
+## 13. Checklist singkat
 
 - [ ] APK disalin, bukan yang asli
-- [ ] `.so` engine + shadowhook di `lib/arm64-v8a/`
+- [ ] `.so` engine + shadowhook di `lib/<abi>/`
 - [ ] dex panel ditambahkan sebagai `classesN.dex`
 - [ ] manifest: izin overlay + deklarasi service
 - [ ] service dijalankan setelah `loadLibrary`
